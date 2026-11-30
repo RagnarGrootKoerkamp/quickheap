@@ -1,6 +1,16 @@
 #!/usr/bin/env python3
 """Usage: python gen.py experiment.json   (a single object or a list of objects)
 
+Input files (in data/experiments/), for experiment "name":
+  name_avx.csv    runtime per backend (x86); may contain extra perf-stat columns
+                  (cycles, cache_misses, ...) that exist only for x86
+  name_neon.csv   runtime per backend (ARM)
+  name_stats.csv  optional; backend-independent stats (one file, not per backend).
+                  Joined onto every backend row via the key columns WITHOUT
+                  simd_backend. Its columns must not collide with runtime columns.
+At least one of the avx/neon files must exist. Metrics missing for a backend
+(NaN) are skipped in plots and shown as "--" in tables.
+
 Mode is selected per experiment:
   - "mode": "scaling" | "instance"  (explicit), otherwise
   - "baseline" in config -> instance mode (per-instance speedup, grouped bars)
@@ -9,8 +19,11 @@ Mode is selected per experiment:
 Optional "plot_backends": ["Avx512", "Neon", ...] selects the backends to plot
 (default: all backends found in the data).
 
-Figures are a fixed width (FIG_W, fits the text width of an A4 page), so
-fonts stay readable when included at \\linewidth.
+Scaling table options:
+  table_workload: string, list of strings, or "all"/omitted (= all workloads)
+  table_backend:  string or list (default: all backends)
+
+Figures are a fixed width (FIG_W, fits the text width of an A4 page).
 """
 import json
 import sys
@@ -51,29 +64,45 @@ def tex(s):
     return "".join(TEX_ESC.get(c, c) for c in str(s))
 
 
+def as_list(x):
+    return [x] if isinstance(x, str) else list(x)
+
+
 def get_mode(cfg):
     if "mode" in cfg:
         return cfg["mode"]
     return "instance" if "baseline" in cfg else "scaling"
 
 
-def select_backends(df, cfg):
-    """Backends to plot: cfg['plot_backends'] (in the given order) or all in the data."""
-    available = [b for b in LINESTYLES if b in set(df["simd_backend"])] + \
-        sorted(set(df["simd_backend"]) - set(LINESTYLES))
+def select_backends(df, cfg, metric=None):
+    """Backends to plot: cfg['plot_backends'] (in the given order) or all in the data.
+    If metric is given, only backends with at least one non-NaN value are kept."""
+    src = df if metric is None or metric not in df.columns else df[df[metric].notna()]
+    present = set(src["simd_backend"])
+    available = [b for b in LINESTYLES if b in present] + sorted(present - set(LINESTYLES))
     wanted = cfg.get("plot_backends")
     if not wanted:
         return available
     missing = [b for b in wanted if b not in available]
     if missing:
-        print(f"[warn] plot_backends not in data: {missing} (available: {available})",
-              file=sys.stderr)
+        print(f"[warn] plot_backends not in data{f' for {metric}' if metric else ''}: "
+              f"{missing} (available: {available})", file=sys.stderr)
     return [b for b in wanted if b in available]
 
 
+def _save(fig, stem):
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    for ext in ("pdf", "png"):
+        fig.savefig(OUT_DIR / f"{stem}.{ext}", dpi=200)
+    plt.close(fig)
+
+
+# ------------------------------------------------------------------ loading
 def load(cfg):
     name = cfg["name"]
     mode = get_mode(cfg)
+    keys = INST_KEY_COLS if mode == "instance" else KEY_COLS
+
     frames = []
     for suffix in ("neon", "avx"):
         path = DATA_DIR / f"{name}_{suffix}.csv"
@@ -82,16 +111,36 @@ def load(cfg):
     if not frames:
         raise FileNotFoundError(
             f"No data found: {DATA_DIR / (name + '_neon.csv')} or {DATA_DIR / (name + '_avx.csv')}")
-    df = pd.concat(frames, ignore_index=True)
+    df = pd.concat(frames, ignore_index=True)  # columns only in one file -> NaN elsewhere
+
+    stats_path = DATA_DIR / f"{name}_stats.csv"
+    stats = pd.read_csv(stats_path, quotechar='"') if stats_path.exists() else None
+
     if mode == "instance":
-        if "workload" not in df.columns:  # e.g. decrease_key
-            df["workload"] = cfg.get("default_workload", name)
-        keys = INST_KEY_COLS
-    else:
-        keys = KEY_COLS
+        for d in (df, stats):
+            if d is not None and "workload" not in d.columns:  # e.g. decrease_key
+                d["workload"] = cfg.get("default_workload", name)
+
     dup = df.duplicated(subset=keys)
     if dup.any():
         raise ValueError(f"Duplicate rows:\n{df[dup][keys]}")
+
+    if stats is not None:
+        skeys = [k for k in keys if k != "simd_backend"]
+        if "simd_backend" in stats.columns:
+            raise ValueError(f"{stats_path.name} must not contain 'simd_backend' "
+                             "(stats are backend-independent)")
+        dup = stats.duplicated(subset=skeys)
+        if dup.any():
+            raise ValueError(f"Duplicate rows in {stats_path.name}:\n{stats[dup][skeys]}")
+        new_cols = [c for c in stats.columns if c not in skeys]
+        clash = [c for c in new_cols if c in df.columns]
+        if clash:
+            raise ValueError(f"Stats columns collide with runtime columns: {clash}")
+        df = df.merge(stats, on=skeys, how="left", validate="many_to_one")
+        for c in new_cols:
+            if df[c].isna().all():
+                print(f"[warn] stats column '{c}' matched no runtime rows", file=sys.stderr)
     return df
 
 
@@ -105,52 +154,52 @@ def make_plots(df, cfg):
     heaps = list(dict.fromkeys(df["heap"]))
     default_colors = plt.rcParams["axes.prop_cycle"].by_key()["color"]
     colors = {h: hc.get(h, default_colors[i % len(default_colors)]) for i, h in enumerate(heaps)}
-    backends = select_backends(df, cfg)
-    if not backends:
-        print("[warn] no backends to plot", file=sys.stderr)
-        return
 
     for metric in cfg["plot_by"]:
+        if metric not in df.columns:
+            print(f"[warn] metric '{metric}' not in data columns {list(df.columns)}",
+                  file=sys.stderr)
+            continue
+        backends = select_backends(df, cfg, metric)
+        if not backends:
+            print(f"[warn] no backend has data for '{metric}'", file=sys.stderr)
+            continue
         for workload in sorted(df["workload"].unique()):
+            base = df[(df["workload"] == workload) & df["elem_type"].isin(types) &
+                      df["simd_backend"].isin(backends) & df[metric].notna()]
+            if base.empty:
+                continue
+            bes = [b for b in backends if b in set(base["simd_backend"])]
             fig, axes = plt.subplots(1, len(types), figsize=(FIG_W, FIG_H),
                                      sharey=True, squeeze=False)
-            all_sub = df[(df["workload"] == workload) &
-                                     (df["elem_type"].isin(types)) &
-                                     (df["simd_backend"].isin(backends))]
-            ymax = all_sub[metric].max() if len(all_sub) else 1
+            ymax = base[metric].max()
             for ax, t in zip(axes[0], types):
-                            sub = df[(df["workload"] == workload) & (df["elem_type"] == t) &
-                                     (df["simd_backend"].isin(backends))]
-                            for (heap, be), g in sub.groupby(["heap", "simd_backend"]):
-                                g = g.sort_values("n")
-                                ax.plot(g["n"], g[metric], color=colors[heap],
-                                        linestyle=LINESTYLES.get(be, "-"))
-                            for c in cache_sizes or []:
-                                ax.axvline(c, color="lightgrey", linestyle="--",
-                                           linewidth=0.8, zorder=0)
-                            ax.set_xscale("log", base=2)
-                            if len(sub):
-                                ax.set_xlim(sub["n"].min() / 1.1, sub["n"].max() * 1.1)
-                            ax.set_ylim(0, ymax * 1.05)
-                            ax.set_title(t)
-                            ax.set_xlabel("n")
-                            ax.grid(alpha=0.3)
+                sub = base[base["elem_type"] == t]
+                for (heap, be), g in sub.groupby(["heap", "simd_backend"]):
+                    g = g.sort_values("n")
+                    ax.plot(g["n"], g[metric], color=colors[heap],
+                            linestyle=LINESTYLES.get(be, "-"))
+                for c in cache_sizes or []:
+                    ax.axvline(c, color="lightgrey", linestyle="--", linewidth=0.8, zorder=0)
+                ax.set_xscale("log", base=2)
+                if len(sub):
+                    ax.set_xlim(sub["n"].min() / 1.1, sub["n"].max() * 1.1)
+                ax.set_ylim(0, ymax * 1.05)
+                ax.set_title(t)
+                ax.set_xlabel("n")
+                ax.grid(alpha=0.3)
             axes[0][0].set_ylabel(mm.get(metric, metric))
 
             handles = [Line2D([], [], color=colors[h], label=hm.get(h, h)) for h in heaps]
-            if len(backends) > 1:
-                handles += [Line2D([], [], color="k", linestyle=LINESTYLES.get(b, "-"), label=b) for b in backends]
+            if len(bes) > 1:
+                handles += [Line2D([], [], color="k", linestyle=LINESTYLES.get(b, "-"), label=b)
+                            for b in bes]
             fig.suptitle(workload)
-
             fig.legend(handles=handles, loc="lower center", ncol=min(len(handles), 4),
                        frameon=False)
             nrows_leg = -(-len(handles) // 4)
             fig.tight_layout(rect=(0, 0.07 + 0.045 * nrows_leg, 1, 0.94))
-            OUT_DIR.mkdir(parents=True, exist_ok=True)
-            stem = f"{cfg['name']}_{metric}_{workload}"
-            for ext in ("pdf", "png"):
-                fig.savefig(OUT_DIR / f"{stem}.{ext}", dpi=200)
-            plt.close(fig)
+            _save(fig, f"{cfg['name']}_{metric}_{workload}")
 
 
 def make_table(df, cfg):
@@ -160,14 +209,18 @@ def make_table(df, cfg):
     speedup = cfg.get("show_speedup", False)
     sp_metric = cfg.get("speedup_metric", "nano_seconds")
     sp_j = cols.index(sp_metric) if sp_metric in cols else None
+    show_sp = speedup and sp_j is not None
 
-    tb = cfg["table_backend"]
-    tbs = [tb] if isinstance(tb, str) else list(tb)
+    tw = cfg.get("table_workload")
+    workloads = sorted(df["workload"].unique()) if tw in (None, "all") else as_list(tw)
+    tb = cfg.get("table_backend")
+    backends = as_list(tb) if tb else select_backends(df, cfg)
     heaps = list(dict.fromkeys(df["heap"]))
+    multi_wl = len(workloads) > 1
 
-    header = ["Backend", "Heap"] + [tex(mm.get(c, c)) for c in cols]
-    if speedup and sp_j is not None:
-        header.append("Speedup")
+    header = (["Workload"] if multi_wl else []) + ["Backend", "Heap"] + \
+             [tex(mm.get(c, c)) for c in cols] + (["Speedup"] if show_sp else [])
+    n_lead = 3 if multi_wl else 2
 
     def fmt(v, bold=False):
         if v is None:
@@ -176,41 +229,55 @@ def make_table(df, cfg):
         return rf"\textbf{{{s}}}" if bold else s
 
     lines = [r"\begin{table}[ht]", r"\centering",
-                r"\begin{tabular}{ll" + "r" * (len(header) - 2) + "}", r"\hline",
-                " & ".join(header) + r" \\", r"\hline"]
+             r"\begin{tabular}{" + "l" * n_lead + "r" * (len(header) - n_lead) + "}", r"\hline",
+             " & ".join(header) + r" \\", r"\hline"]
 
-    for be in tbs:
-        sub = df[(df["n"] == cfg["table_n"]) & (df["elem_type"] == cfg["table_type"]) &
-                    (df["workload"] == cfg["table_workload"]) & (df["simd_backend"] == be)]
-        values = {}
-        for h in heaps:
-            row = sub[sub["heap"] == h]
-            values[h] = [float(row.iloc[0][c]) if len(row) else None for c in cols]
+    for wl in workloads:
+        wl_first = True
+        for be in backends:
+            sub = df[(df["n"] == cfg["table_n"]) & (df["elem_type"] == cfg["table_type"]) &
+                     (df["workload"] == wl) & (df["simd_backend"] == be)]
+            if sub.empty:
+                print(f"[warn] table: no data for workload={wl}, backend={be}", file=sys.stderr)
+                continue
+            values = {}
+            for h in heaps:
+                row = sub[sub["heap"] == h]
+                vals = []
+                for c in cols:
+                    v = float(row.iloc[0][c]) if len(row) and c in row.columns else np.nan
+                    vals.append(None if np.isnan(v) else v)
+                values[h] = vals
 
-        best = []
-        for j in range(len(cols)):
-            present = [values[h][j] for h in heaps if values[h][j] is not None]
-            best.append(min(present) if present else None)
-        ref = None
-        if sp_j is not None:
-            ref = next((values[h][sp_j] for h in heaps if values[h][sp_j] is not None), None)
+            best = []
+            for j in range(len(cols)):
+                present = [values[h][j] for h in heaps if values[h][j] is not None]
+                best.append(min(present) if present else None)
+            ref = None
+            if sp_j is not None:
+                ref = next((values[h][sp_j] for h in heaps if values[h][sp_j] is not None), None)
 
-        for i, h in enumerate(heaps):
-            cells = [fmt(v, j == sp_j and v is not None and v == best[j])
-                        for j, v in enumerate(values[h])]
-            if speedup and sp_j is not None:
-                v = values[h][sp_j]
-                cells.append("--" if v is None or ref is None
-                                else rf"{ref / v:.2f}$\times$")
-            be_cell = tex(be) if i == 0 else ""
-            lines.append(f"{be_cell} & {tex(hm.get(h, h))} & " + " & ".join(cells) + r" \\")
-        lines.append(r"\hline")
+            for i, h in enumerate(heaps):
+                cells = [fmt(v, j == sp_j and v is not None and v == best[j])
+                         for j, v in enumerate(values[h])]
+                if show_sp:
+                    v = values[h][sp_j]
+                    cells.append("--" if v is None or ref is None else rf"{ref / v:.2f}$\times$")
+                lead = []
+                if multi_wl:
+                    lead.append(tex(wl) if wl_first and i == 0 else "")
+                lead.append(tex(be) if i == 0 else "")
+                lead.append(tex(hm.get(h, h)))
+                lines.append(" & ".join(lead + cells) + r" \\")
+            wl_first = False
+            lines.append(r"\hline")
 
-    caption = (f"type: {cfg['table_type']}, $n = {cfg['table_n']}$, "
-                f"workload: {tex(cfg['table_workload'])}")
+    caption = f"type: {cfg['table_type']}, $n = {cfg['table_n']}$"
+    if not multi_wl:
+        caption += f", workload: {tex(workloads[0])}"
     lines += [r"\end{tabular}",
-                rf"\caption{{{caption}}}", rf"\label{{tab:{cfg['name']}}}",
-                r"\end{table}"]
+              rf"\caption{{{caption}}}", rf"\label{{tab:{cfg['name']}}}",
+              r"\end{table}"]
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     (OUT_DIR / f"{cfg['name']}_table.tex").write_text("\n".join(lines) + "\n")
 
@@ -233,7 +300,7 @@ def _inst_setup(df, cfg):
     base = cfg["baseline"]
     instances = cfg.get("instance_order") or list(dict.fromkeys(df["instance"]))
     heaps = cfg.get("heap_order") or list(dict.fromkeys(df["heap"]))
-    backends = select_backends(df, cfg)
+    backends = select_backends(df, cfg, metric)
     workloads = cfg.get("workloads") or sorted(df["workload"].unique())
     return metric, base, instances, heaps, backends, workloads
 
@@ -244,7 +311,7 @@ def make_instance_plots(df, cfg):
     im = cfg.get("instance_mappings", {})
     metric, base, instances, heaps, backends, workloads = _inst_setup(df, cfg)
     if not backends:
-        print("[warn] no backends to plot", file=sys.stderr)
+        print(f"[warn] no backend has data for '{metric}'", file=sys.stderr)
         return
     default_colors = plt.rcParams["axes.prop_cycle"].by_key()["color"]
     colors = {h: hc.get(h, default_colors[i % len(default_colors)]) for i, h in enumerate(heaps)}
@@ -292,11 +359,7 @@ def make_instance_plots(df, cfg):
                    frameon=False)
         nrows_leg = -(-len(handles) // 4)
         fig.tight_layout(rect=(0, 0.06 + 0.045 * nrows_leg, 1, 0.94))
-        OUT_DIR.mkdir(parents=True, exist_ok=True)
-        stem = f"{cfg['name']}_{metric}_{workload}"
-        for ext in ("pdf", "png"):
-            fig.savefig(OUT_DIR / f"{stem}.{ext}", dpi=200)
-        plt.close(fig)
+        _save(fig, f"{cfg['name']}_{metric}_{workload}")
 
 
 def _fmt_val(v):
@@ -352,7 +415,8 @@ def make_instance_tables(df, cfg):
         lines += [r"\hline", "Geomean speedup & " + " & ".join(cells) + r" \\", r"\hline",
                   r"\end{tabular}",
                   rf"\caption{{workload: {tex(workload)}, backend: {tex(be)}, "
-                  rf"runtime in {unit}; speedup relative to {tex(hm.get(base, base))}}}",
+                  rf"{tex(mm.get(metric, metric)) if metric != 'nano_seconds' else 'runtime'} "
+                  rf"in {unit}; speedup relative to {tex(hm.get(base, base))}}}",
                   rf"\label{{tab:{cfg['name']}_{workload}}}",
                   r"\end{table}"]
         (OUT_DIR / f"{cfg['name']}_{workload}_table.tex").write_text("\n".join(lines) + "\n")
