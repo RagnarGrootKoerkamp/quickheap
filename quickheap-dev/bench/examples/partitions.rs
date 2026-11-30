@@ -232,17 +232,6 @@ fn run<T: Default + ElemConstraint + ElemT + Elem, S: SimdElem<T>>(writer: &mut 
             pivot,
             pivot_pos,
             &mut free_arena,
-            "vec_bucket_partition",
-            writer,
-            prep_flat_partition::<T, S>,
-        );
-
-        bench_partition::<T, S, _, _, _>(
-            n,
-            &data,
-            pivot,
-            pivot_pos,
-            &mut free_arena,
             "vec_block_partition",
             writer,
             prep_vec_block_partition::<T, S>,
