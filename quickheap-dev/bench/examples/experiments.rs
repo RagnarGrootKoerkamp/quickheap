@@ -748,6 +748,13 @@ fn pivots() {
     }];
 
     let nano_timer = AnyMeasurement::F64(Box::new(NanoTimer::new()));
+    let mut metrics = vec![nano_timer];
+
+    #[cfg(feature = "perf")]
+    {
+        let perf_measure = AnyMeasurement::String(Box::new(MeasurePerfStats::new()));
+        metrics.push(perf_measure);
+    }
 
     let mut e = Experiment {
         name: "Pivots".to_string(),
@@ -756,7 +763,7 @@ fn pivots() {
         heaps: heap_config,
         workloads: vec![Work::MonotoneCS],
         types: vec![Type::I64],
-        metrics: vec![nano_timer],
+        metrics,
     };
 
     run(&mut e);
@@ -826,7 +833,7 @@ fn buckets() {
     #[cfg(feature = "perf")]
     {
         let perf_measure = AnyMeasurement::String(Box::new(MeasurePerfStats::new()));
-        metrics.push(perf_measure)
+        metrics.push(perf_measure);
     }
 
     let mut e = Experiment {
@@ -1132,7 +1139,7 @@ fn multiway() {
         metrics = vec![nano_timer];
     }
 
-    #[cfg(feature = "stats")]
+    #[cfg(feature = "perf")]
     {
         let perf_measures = AnyMeasurement::String(Box::new(MeasurePerfStats::new()));
         metrics.push(perf_measure);
