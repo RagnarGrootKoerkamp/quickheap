@@ -64,8 +64,11 @@ pub mod partition_stats {
         DATA.with(|d| {
             let mut d = d.borrow_mut();
             d.partitions = 0;
+            d.entropy = 0f64;
             d.redos = 0;
             d.equal_buckets_found = 0;
+            d.total_partitioned_elements = 0;
+            d.avg_num_elem_partitioned = 0;
             d.total_entropy = 0f64;
         });
     }

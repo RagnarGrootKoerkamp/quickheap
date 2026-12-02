@@ -85,7 +85,7 @@ fn run_entropy<P: pivots::VecPivotStrategy<i64>>(
         entropies.push(binary_entropy(a as f64, b as f64));
     }
 
-    let avg_time = (total_time / REPEATS as u128) as f64 / n as f64;
+    let avg_time = (total_time / REPEATS as u128) as f64;
 
     let s = summarize(&mut entropies);
     writeln!(
