@@ -40,6 +40,8 @@ use quickheap::{
 };
 use quickheap_dev::ConfigurableSimdQuickHeap;
 use quickheap_dev::EqualSimdQuickHeap;
+use quickheap_dev::EqualThreeWaySimdQuickHeap;
+use quickheap_dev::LazySimdQuickHeap;
 use quickheap_dev::MultiSimdQuickHeap;
 use quickheap_dev::RadixSimdQuickHeap;
 
@@ -52,21 +54,28 @@ use quickheap_dev::{
         vec_block_bucket::VecBlockBucket,
         vec_bucket::VecBucket,
     },
-    pivot_strategies::{
-        EqualMultiMedianOfM, GeoMultiMedianOfM, MedianOfM, RandomPivot, TablePivot,
-    },
-    rebalancing_strategies::{
-        AlphaBalancedRebalancing, ExponentialUpperBoundRebalancing, NaiveLogRebalancing,
-        NoRebalancing, PivotForgetting, RandomizedRebalancing,
-    },
+    pivot_strategies::{EqualMultiMedianOfM, GeoMultiMedianOfM, MedianOfM},
 };
 
+use quickheap_dev::rebalancing_strategies::NoRebalancing;
+
+#[cfg(feature = "rebalancing")]
+use quickheap_dev::rebalancing_strategies::{
+    ExponentialUpperBoundRebalancing, PivotForgetting, RandomizedRebalancing,
+};
+
+#[cfg(any(feature = "graphs", feature = "decrease_key"))]
 use bench::{
-    Heap, KvHeap,
     dijkstra::DijkstraQuery,
     graph::Graph,
-    graph_workloads::{DijkstraWorkload, GraphWorkload, KvGraphWorkload, PrimWorkload},
-    prim::PrimMST,
+    graph_workloads::{DijkstraWorkload, GraphWorkload, PrimWorkload, prim::PrimMST},
+};
+
+#[cfg(feature = "decrease_key")]
+use bench::{KvHeap, graph_workloads::KvGraphWorkload};
+
+use bench::{
+    Heap,
     workloads::{self, Elem, Workload},
 };
 
@@ -514,8 +523,10 @@ pub enum HeapFamily {
     RadixSimdQH,
     MultiSimdQH,
     EqualSimdQH,
+    ThreeWayEqualSimdQH,
     RebalSimdQHPF,
     RebalSimdQHRR,
+    LazySimdQH,
 
     // Competitors
     ScalarQH,
@@ -738,6 +749,38 @@ fn simd_qh() {
     run(&mut e);
 }
 
+#[cfg(feature = "lazy_qh")]
+fn lazy_qh() {
+    let heap_config = vec![
+        HeapConfig {
+            family: HeapFamily::SimdQH,
+            config_simd: ConfigSimdQH::empty(),
+            config_radix: ConfigMulti::empty(),
+            config_multi: ConfigMulti::empty(),
+        },
+        HeapConfig {
+            family: HeapFamily::LazySimdQH,
+            config_simd: ConfigSimdQH::empty(),
+            config_radix: ConfigMulti::empty(),
+            config_multi: ConfigMulti::empty(),
+        },
+    ];
+
+    let nano_timer = AnyMeasurement::F64(Box::new(NanoTimer::new()));
+
+    let mut e = Experiment {
+        name: "LazySimdQuickHeap".to_string(),
+        output_name: "lazy_qh".to_string(),
+        ns: (10..=24).step_by(2).map(|i| (2usize).pow(i)).collect(),
+        heaps: heap_config,
+        workloads: vec![Work::MonotoneCS],
+        types: vec![Type::I64],
+        metrics: vec![nano_timer],
+    };
+
+    run(&mut e);
+}
+
 #[cfg(feature = "pivots")]
 fn pivots() {
     let heap_config = vec![HeapConfig {
@@ -916,20 +959,62 @@ fn competitors() {
 
 #[cfg(feature = "implicit_equal_buckets")]
 fn implicit_equal_buckets() {
-    let heap_config = vec![
-        HeapConfig {
-            family: HeapFamily::SimdQH,
-            config_simd: ConfigSimdQH::empty(),
-            config_radix: ConfigMulti::empty(),
-            config_multi: ConfigMulti::empty(),
-        },
-        HeapConfig {
-            family: HeapFamily::EqualSimdQH,
-            config_simd: ConfigSimdQH::empty(),
-            config_radix: ConfigMulti::empty(),
-            config_multi: ConfigMulti::empty(),
-        },
-    ];
+    let heap_config;
+    #[cfg(not(feature = "stats"))]
+    {
+        heap_config = vec![
+            HeapConfig {
+                family: HeapFamily::SimdQH,
+                config_simd: ConfigSimdQH::empty(),
+                config_radix: ConfigMulti::empty(),
+                config_multi: ConfigMulti::empty(),
+            },
+            HeapConfig {
+                family: HeapFamily::EqualSimdQH,
+                config_simd: ConfigSimdQH::empty(),
+                config_radix: ConfigMulti::empty(),
+                config_multi: ConfigMulti::empty(),
+            },
+        ];
+    }
+
+    #[cfg(feature = "stats")]
+    {
+        heap_config = vec![
+            HeapConfig {
+                family: HeapFamily::ConfigSimdQH,
+                config_simd: ConfigSimdQH {
+                    bucket: Buckets::Vec,
+                    pivot: MedianOf3,
+                    multi_pivot: EqualMedianOf2,
+                    rebal: Rebalancing::NoRebal,
+                    n: 16,
+                    sort: true,
+                    equal: false,
+                    p: 2,
+                    multi_thresh: 0,
+                },
+                config_radix: ConfigMulti::empty(),
+                config_multi: ConfigMulti::empty(),
+            },
+            HeapConfig {
+                family: HeapFamily::ConfigSimdQH,
+                config_simd: ConfigSimdQH {
+                    bucket: Buckets::Vec,
+                    pivot: MedianOf3,
+                    multi_pivot: EqualMedianOf2,
+                    rebal: Rebalancing::NoRebal,
+                    n: 16,
+                    sort: true,
+                    equal: true,
+                    p: 2,
+                    multi_thresh: 0,
+                },
+                config_radix: ConfigMulti::empty(),
+                config_multi: ConfigMulti::empty(),
+            },
+        ];
+    }
 
     let mut metrics;
     #[cfg(not(feature = "stats"))]
@@ -958,6 +1043,88 @@ fn implicit_equal_buckets() {
         heaps: heap_config,
         workloads: vec![Work::MonotoneCS, Work::RandomManyEqual],
         // types: vec![Type::I32, Type::I64],
+        types: vec![Type::I64],
+        metrics,
+    };
+
+    run(&mut e);
+}
+
+#[cfg(feature = "equal_buckets")]
+fn equal_buckets() {
+    let heap_config;
+    #[cfg(not(feature = "stats"))]
+    {
+        heap_config = vec![
+            HeapConfig {
+                family: HeapFamily::SimdQH,
+                config_simd: ConfigSimdQH::empty(),
+                config_radix: ConfigMulti::empty(),
+                config_multi: ConfigMulti::empty(),
+            },
+            HeapConfig {
+                family: HeapFamily::ThreeWayEqualSimdQH,
+                config_simd: ConfigSimdQH::empty(),
+                config_radix: ConfigMulti::empty(),
+                config_multi: ConfigMulti::empty(),
+            },
+        ];
+    }
+
+    #[cfg(feature = "stats")]
+    {
+        heap_config = vec![
+            HeapConfig {
+                family: HeapFamily::ConfigSimdQH,
+                config_simd: ConfigSimdQH {
+                    bucket: Buckets::Vec,
+                    pivot: MedianOf3,
+                    multi_pivot: EqualMedianOf2,
+                    rebal: Rebalancing::NoRebal,
+                    n: 16,
+                    sort: true,
+                    equal: false,
+                    p: 2,
+                    multi_thresh: 0,
+                },
+                config_radix: ConfigMulti::empty(),
+                config_multi: ConfigMulti::empty(),
+            },
+            HeapConfig {
+                family: HeapFamily::ThreeWayEqualSimdQH,
+                config_simd: ConfigSimdQH::empty(),
+                config_radix: ConfigMulti::empty(),
+                config_multi: ConfigMulti::empty(),
+            },
+        ];
+    }
+
+    let mut metrics;
+    #[cfg(not(feature = "stats"))]
+    {
+        let nano_timer = AnyMeasurement::F64(Box::new(NanoTimer::new()));
+        metrics = vec![nano_timer];
+    }
+
+    #[cfg(feature = "stats")]
+    {
+        let partition_measure = AnyMeasurement::String(Box::new(MeasurePartitionStats::new()));
+        let layer_measure = AnyMeasurement::Usize(Box::new(MeasureLayerStats::new()));
+        metrics = vec![layer_measure, partition_measure];
+    }
+
+    #[cfg(feature = "perf")]
+    {
+        let perf_measure = AnyMeasurement::String(Box::new(MeasurePerfStats::new()));
+        metrics.push(perf_measure);
+    }
+
+    let mut e = Experiment {
+        name: "Equal Buckets".to_string(),
+        output_name: "equal_buckets".to_string(),
+        ns: (11..=25).step_by(2).map(|i| (2usize).pow(i)).collect(),
+        heaps: heap_config,
+        workloads: vec![Work::MonotoneCS, Work::RandomManyEqual],
         types: vec![Type::I64],
         metrics,
     };
@@ -1038,26 +1205,64 @@ fn rebalancing() {
 
 #[cfg(feature = "radix")]
 fn radix() {
-    let heap_config = vec![
-        HeapConfig {
+    let mut heap_config = vec![];
+
+    #[cfg(feature = "stats")]
+    {
+        heap_config.push(HeapConfig {
+            family: HeapFamily::ConfigSimdQH,
+            config_simd: ConfigSimdQH {
+                bucket: Buckets::Vec,
+                pivot: MedianOf3,
+                multi_pivot: EqualMedianOf2,
+                rebal: Rebalancing::NoRebal,
+                n: 16,
+                sort: true,
+                equal: false,
+                p: 2,
+                multi_thresh: 0,
+            },
+            config_radix: ConfigMulti::empty(),
+            config_multi: ConfigMulti::empty(),
+        })
+    }
+
+    #[cfg(not(feature = "stats"))]
+    {
+        heap_config.push(HeapConfig {
             family: HeapFamily::SimdQH,
             config_simd: ConfigSimdQH::empty(),
             config_radix: ConfigMulti::empty(),
             config_multi: ConfigMulti::empty(),
-        },
-        HeapConfig {
-            family: HeapFamily::RadixSimdQH,
-            config_simd: ConfigSimdQH::empty(),
-            config_radix: ConfigMulti { b: 2, thresh: 1024 },
-            config_multi: ConfigMulti::empty(),
-        },
-        HeapConfig {
-            family: HeapFamily::RadixSimdQH,
-            config_simd: ConfigSimdQH::empty(),
-            config_radix: ConfigMulti { b: 2, thresh: 2048 },
-            config_multi: ConfigMulti::empty(),
-        },
-    ];
+        })
+    }
+
+    heap_config.push(HeapConfig {
+        family: HeapFamily::RadixSimdQH,
+        config_simd: ConfigSimdQH::empty(),
+        config_radix: ConfigMulti { b: 1, thresh: 1024 },
+        config_multi: ConfigMulti::empty(),
+    });
+
+    heap_config.push(HeapConfig {
+        family: HeapFamily::RadixSimdQH,
+        config_simd: ConfigSimdQH::empty(),
+        config_radix: ConfigMulti { b: 1, thresh: 1024 },
+        config_multi: ConfigMulti::empty(),
+    });
+
+    heap_config.push(HeapConfig {
+        family: HeapFamily::RadixSimdQH,
+        config_simd: ConfigSimdQH::empty(),
+        config_radix: ConfigMulti { b: 2, thresh: 1024 },
+        config_multi: ConfigMulti::empty(),
+    });
+    heap_config.push(HeapConfig {
+        family: HeapFamily::RadixSimdQH,
+        config_simd: ConfigSimdQH::empty(),
+        config_radix: ConfigMulti { b: 2, thresh: 2048 },
+        config_multi: ConfigMulti::empty(),
+    });
 
     let mut metrics;
     #[cfg(feature = "stats")]
@@ -1093,38 +1298,65 @@ fn radix() {
 
 #[cfg(feature = "multiway")]
 fn multiway() {
-    let heap_config = vec![
-        HeapConfig {
+    let mut heap_config = vec![];
+
+    #[cfg(feature = "stats")]
+    {
+        heap_config.push(HeapConfig {
+            family: HeapFamily::ConfigSimdQH,
+            config_simd: ConfigSimdQH {
+                bucket: Buckets::Vec,
+                pivot: MedianOf3,
+                multi_pivot: EqualMedianOf2,
+                rebal: Rebalancing::NoRebal,
+                n: 16,
+                sort: true,
+                equal: false,
+                p: 2,
+                multi_thresh: 0,
+            },
+            config_radix: ConfigMulti::empty(),
+            config_multi: ConfigMulti::empty(),
+        })
+    }
+
+    #[cfg(not(feature = "stats"))]
+    {
+        heap_config.push(HeapConfig {
             family: HeapFamily::SimdQH,
             config_simd: ConfigSimdQH::empty(),
             config_radix: ConfigMulti::empty(),
             config_multi: ConfigMulti::empty(),
-        },
-        HeapConfig {
-            family: HeapFamily::MultiSimdQH,
-            config_simd: ConfigSimdQH::empty(),
-            config_radix: ConfigMulti::empty(),
-            config_multi: ConfigMulti { b: 4, thresh: 1024 },
-        },
-        HeapConfig {
-            family: HeapFamily::MultiSimdQH,
-            config_simd: ConfigSimdQH::empty(),
-            config_radix: ConfigMulti::empty(),
-            config_multi: ConfigMulti { b: 4, thresh: 2048 },
-        },
-        HeapConfig {
-            family: HeapFamily::MultiSimdQH,
-            config_simd: ConfigSimdQH::empty(),
-            config_radix: ConfigMulti::empty(),
-            config_multi: ConfigMulti { b: 5, thresh: 1024 },
-        },
-        HeapConfig {
-            family: HeapFamily::MultiSimdQH,
-            config_simd: ConfigSimdQH::empty(),
-            config_radix: ConfigMulti::empty(),
-            config_multi: ConfigMulti { b: 5, thresh: 2048 },
-        },
-    ];
+        })
+    }
+
+    heap_config.push(HeapConfig {
+        family: HeapFamily::MultiSimdQH,
+        config_simd: ConfigSimdQH::empty(),
+        config_radix: ConfigMulti::empty(),
+        config_multi: ConfigMulti { b: 4, thresh: 1024 },
+    });
+
+    heap_config.push(HeapConfig {
+        family: HeapFamily::MultiSimdQH,
+        config_simd: ConfigSimdQH::empty(),
+        config_radix: ConfigMulti::empty(),
+        config_multi: ConfigMulti { b: 4, thresh: 2048 },
+    });
+
+    heap_config.push(HeapConfig {
+        family: HeapFamily::MultiSimdQH,
+        config_simd: ConfigSimdQH::empty(),
+        config_radix: ConfigMulti::empty(),
+        config_multi: ConfigMulti { b: 5, thresh: 1024 },
+    });
+
+    heap_config.push(HeapConfig {
+        family: HeapFamily::MultiSimdQH,
+        config_simd: ConfigSimdQH::empty(),
+        config_radix: ConfigMulti::empty(),
+        config_multi: ConfigMulti { b: 5, thresh: 2048 },
+    });
 
     let mut metrics;
     #[cfg(feature = "stats")]
@@ -1141,7 +1373,7 @@ fn multiway() {
 
     #[cfg(feature = "perf")]
     {
-        let perf_measures = AnyMeasurement::String(Box::new(MeasurePerfStats::new()));
+        let perf_measure = AnyMeasurement::String(Box::new(MeasurePerfStats::new()));
         metrics.push(perf_measure);
     }
 
@@ -1463,6 +1695,8 @@ fn sanitize(s: String) -> String {
         .replace("input/", "")
         .replace("_graph.gr", "")
         .replace("sequence_heap::", "")
+        .replace("lazy_quickheap::", "")
+        .replace("three_way_quickheap::", "")
         .replace("equal_quickheap::", "")
         .replace("rebal_quickheap::", "")
         .replace("pivots::", "")
@@ -1508,6 +1742,7 @@ fn sanitize(s: String) -> String {
         .replace("", "")
 }
 
+#[cfg(any(feature = "graphs", feature = "decrease_key"))]
 fn sanitize_graph(s: String) -> String {
     s.replace(",Avx2", "")
         .replace(",Avx512", "")
@@ -1517,6 +1752,7 @@ fn sanitize_graph(s: String) -> String {
         .replace("<,", ">")
 }
 
+#[cfg(not(any(feature = "graphs", feature = "decrease_key")))]
 fn run_config<T: Elem, S: SimdElem<T>, H: Heap<T>, W: Workload>(
     e: &mut Experiment,
     writer: &mut BufWriter<File>,
@@ -1647,6 +1883,7 @@ macro_rules! dispatch_radix_ll {
 macro_rules! dispatch_radix {
     ($e:expr, $t:ty, $w:ty, $simd:ty, $b:expr, $ll:expr, $writer: expr) => {
         match $b {
+            1 => dispatch_radix_ll!($e, $t, $w, $simd, 1, $ll, $writer),
             2 => dispatch_radix_ll!($e, $t, $w, $simd, 2, $ll, $writer),
             3 => dispatch_radix_ll!($e, $t, $w, $simd, 3, $ll, $writer),
             x => panic!("unsupported radix b: {}", x),
@@ -1766,6 +2003,27 @@ macro_rules! dispatch_config_simdqh {
                     >,
                     $w,
                 >($e, $writer);
+                run_config::<
+                    $t,
+                    $simd,
+                    ConfigurableSimdQuickHeap<
+                        $t,
+                        VecBlockBucket<$t, 131056, 131072>,
+                        BlockedPartitioning<$simd, 131056, 131072>,
+                        $simd,
+                        MedianOfM<3>,
+                        EqualMultiMedianOfM<2>,
+                        NoRebalancing,
+                        16,
+                        131056,
+                        131072,
+                        true,
+                        false,
+                        2,
+                        0,
+                    >,
+                    $w,
+                >($e, $writer);
             }
             (
                 Buckets::ListBlock,
@@ -1792,6 +2050,27 @@ macro_rules! dispatch_config_simdqh {
                         16,
                         240,
                         256,
+                        true,
+                        false,
+                        2,
+                        0,
+                    >,
+                    $w,
+                >($e, $writer);
+                run_config::<
+                    $t,
+                    $simd,
+                    ConfigurableSimdQuickHeap<
+                        $t,
+                        ListBlockBucket<$t, 131056, 131072>,
+                        BlockedPartitioning<$simd, 131056, 131072>,
+                        $simd,
+                        MedianOfM<3>,
+                        EqualMultiMedianOfM<2>,
+                        NoRebalancing,
+                        16,
+                        131056,
+                        131072,
                         true,
                         false,
                         2,
@@ -2104,6 +2383,9 @@ macro_rules! dispatch_heap {
                 HeapFamily::EqualSimdQH => {
                     run_config::<$t, $simd, EqualSimdQuickHeap<$t, $simd>, $w>($e, $writer);
                 }
+                HeapFamily::ThreeWayEqualSimdQH => {
+                    run_config::<$t, $simd, EqualThreeWaySimdQuickHeap<$t, $simd>, $w>($e, $writer);
+                }
                 HeapFamily::RebalSimdQHRR => {
                     run_config::<$t, $simd, RebalSimdQuickHeap<$t, $simd, VecRandomizedRebalancing<32>>, $w>($e, $writer);
                     run_config::<$t, $simd, RebalSimdQuickHeap<$t, $simd, VecRandomizedRebalancing<64>>, $w>($e, $writer);
@@ -2120,6 +2402,9 @@ macro_rules! dispatch_heap {
                     run_config::<$t, $simd, RebalSimdQuickHeap<$t, $simd, VecPivotForgetting<3, 256>>, $w>($e, $writer);
                     run_config::<$t, $simd, RebalSimdQuickHeap<$t, $simd, VecPivotForgetting<3, 512>>, $w>($e, $writer);
                     run_config::<$t, $simd, RebalSimdQuickHeap<$t, $simd, VecPivotForgetting<3, 1024>>, $w>($e, $writer);
+                }
+                HeapFamily::LazySimdQH => {
+                    run_config::<$t, $simd, LazySimdQuickHeap<$t, $simd>, $w>($e, $writer);
                 }
 
 
@@ -2223,7 +2508,7 @@ macro_rules! dispatch_backend {
         #[cfg(target_arch = "aarch64")]
         dispatch_type!($e, simd::Neon, $writer);
 
-        #[cfg(target_feature = "avx2")]
+        #[cfg(all(target_feature = "avx2", not(feature = "stats")))]
         dispatch_type!($e, simd::Avx2, $writer);
 
         #[cfg(target_feature = "avx512f")]
@@ -2244,11 +2529,17 @@ fn main() {
     #[cfg(feature = "simd_qh")]
     simd_qh();
 
+    #[cfg(feature = "lazy_qh")]
+    lazy_qh();
+
     #[cfg(feature = "buckets")]
     buckets();
 
     #[cfg(feature = "implicit_equal_buckets")]
     implicit_equal_buckets();
+
+    #[cfg(feature = "equal_buckets")]
+    equal_buckets();
 
     #[cfg(feature = "multiway")]
     multiway();
@@ -2270,8 +2561,28 @@ fn main() {
 }
 
 fn build_writer(name: &str) -> BufWriter<File> {
-    let path =
-        String::from(env!("CARGO_MANIFEST_DIR")) + "/evals/data/experiments/" + name + ".csv";
+    let mut machine = "";
+
+    #[cfg(feature = "hellman")]
+    {
+        machine = "hellman/";
+    }
+
+    #[cfg(feature = "floyd")]
+    {
+        machine = "floyd/";
+    }
+
+    #[cfg(feature = "iverson")]
+    {
+        machine = "iverson/";
+    }
+
+    let path = String::from(env!("CARGO_MANIFEST_DIR"))
+        + "/evals/data/experiments/"
+        + machine
+        + name
+        + ".csv";
     let file = File::create(path).unwrap();
     BufWriter::with_capacity(1 << 15, file)
 }
@@ -2279,29 +2590,25 @@ fn build_writer(name: &str) -> BufWriter<File> {
 fn run(e: &mut Experiment) {
     println!("Run experiment: {}", e.name);
 
-    let backend_name;
-    #[cfg(target_arch = "aarch64")]
-    {
-        backend_name = "_neon";
-    }
-
-    #[cfg(target_feature = "avx2")]
-    {
-        backend_name = "_avx";
-    }
-
     let suff;
+
+    #[cfg(all(target_arch = "aarch64", not(feature = "stats")))]
+    {
+        suff = "_neon";
+    }
+
+    #[cfg(all(target_feature = "avx2", not(feature = "stats")))]
+    {
+        suff = "_avx";
+    }
+
     #[cfg(feature = "stats")]
     {
         suff = "_stats";
     }
-    #[cfg(not(feature = "stats"))]
-    {
-        suff = "";
-    }
 
     // Create and open the file for the experiment
-    let name = e.output_name.to_owned() + backend_name + suff;
+    let name = e.output_name.to_owned() + suff;
     let mut writer = build_writer(&name);
     let mut top_line = "elem_type,simd_backend,n,workload,heap".to_string();
 

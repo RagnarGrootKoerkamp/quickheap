@@ -4,7 +4,8 @@ use std::ops::Sub;
 use quickheap::ElemT;
 
 use crate::{
-    ConfigurableSimdQuickHeap, ElemConstraint, EqualSimdQuickHeap, RebalSimdQuickHeap, SimdElem,
+    ConfigurableSimdQuickHeap, ElemConstraint, EqualSimdQuickHeap, EqualThreeWaySimdQuickHeap,
+    LazySimdQuickHeap, RebalSimdQuickHeap, SimdElem,
     buckets::{
         block_partitioning::{BlockedPartitioning, FlatPartitioning},
         list_block_bucket::ListBlockBucket,
@@ -158,8 +159,11 @@ where
         // let mut q = RadixSimdQuickHeap::<T, S, 2>::default();
         // let mut q = MultiSimdQuickHeap::<T, S, 4, 1024>::default();
         // let mut q = EqualSimdQuickHeap::<T, S>::default();
+        // let mut q = RebalSimdQuickHeap::<T, S, VecPivotForgetting<2, 1024>>::default();
+        // let mut q = LazySimdQuickHeap::<T, S>::default();
 
-        let mut q = RebalSimdQuickHeap::<T, S, VecPivotForgetting<2, 1024>>::default();
+        let mut q = EqualThreeWaySimdQuickHeap::<T, S>::default();
+
         /* let mut q = <ConfigurableSimdQuickHeap<
             T,
             Vec<T>,
@@ -236,7 +240,9 @@ where
         // let mut q1 = MultiSimdQuickHeap::<T, S, 4, 1024>::default();
         // let mut q1 = RadixSimdQuickHeap::<T, S, 2>::default();
         // let mut q1 = EqualSimdQuickHeap::<T, S>::default();
-        let mut q1 = RebalSimdQuickHeap::<T, S, VecPivotForgetting<2, 1024>>::default();
+        // let mut q1 = RebalSimdQuickHeap::<T, S, VecPivotForgetting<2, 1024>>::default();
+        // let mut q1 = LazySimdQuickHeap::<T, S>::default();
+        let mut q1 = EqualThreeWaySimdQuickHeap::<T, S>::default();
 
         let mut q2 = std::collections::binary_heap::BinaryHeap::default();
 

@@ -88,6 +88,78 @@ impl<T: ElemT, S: simd::SimdElem<T>> VecPartitioning<T, S> {
     }
 
     #[inline]
+    pub fn partition_3way(
+        cur_layer: &mut Vec<T>,
+        pivot_layer: &mut Vec<T>,
+        next_layer: &mut Vec<T>,
+        pivot: T,
+    ) {
+        assert!(next_layer.is_empty(), "destination layer must be empty");
+        assert!(pivot_layer.is_empty(), "destination layer must be empty");
+
+        let n = cur_layer.len();
+
+        // Reserve space in the next layer,
+        // and make sure the current layer can hold a spare SIMD register.
+        cur_layer.reserve(S::L);
+        pivot_layer.reserve(n + S::L);
+        next_layer.reserve(n + S::L);
+
+        unsafe { cur_layer.set_len(n + S::L) };
+        unsafe { pivot_layer.set_len(n + S::L) };
+        unsafe { next_layer.set_len(n + S::L) };
+
+        let n2 = n.next_multiple_of(S::L).saturating_sub(S::L);
+
+        // Partition a list into two using SIMD.
+        let mut cur_len = 0;
+        let mut pivot_len = 0;
+        let mut next_len = 0;
+        let threshold = S::splat(pivot);
+
+        let cur_layer_ptr = cur_layer.as_mut_ptr();
+        let pivot_layer_ptr = pivot_layer.as_mut_ptr();
+        let next_layer_ptr = next_layer.as_mut_ptr();
+
+        for i in (0..n2).step_by(S::L) {
+            unsafe {
+                S::partition_3way_fast(
+                    S::simd_from_ptr(cur_layer_ptr.add(i)),
+                    threshold,
+                    next_layer_ptr,
+                    &mut next_len,
+                    pivot_layer_ptr,
+                    &mut pivot_len,
+                    cur_layer_ptr,
+                    &mut cur_len,
+                );
+            }
+        }
+
+        if n2 < n {
+            unsafe {
+                S::partition_3way_slow(
+                    S::simd_from_ptr(cur_layer_ptr.add(n2)),
+                    S::splat(S::from_usize(n - n2)),
+                    threshold,
+                    next_layer_ptr,
+                    &mut next_len,
+                    pivot_layer_ptr,
+                    &mut pivot_len,
+                    cur_layer_ptr,
+                    &mut cur_len,
+                );
+            }
+        }
+
+        unsafe {
+            cur_layer.set_len(cur_len);
+            pivot_layer.set_len(pivot_len);
+            next_layer.set_len(next_len);
+        }
+    }
+
+    #[inline]
     /// Partition matching key/value layers.
     ///
     /// `cur_key_layer` and `cur_val_layer` must have equal length.

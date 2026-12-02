@@ -128,6 +128,36 @@ pub unsafe trait SimdElem<T>: 'static {
         next_write_cnt: &mut usize,
     );
 
+    /// Exact 3-way partition of all `L` lanes of `vals` against `pivot`:
+    /// `< pivot` -> lt, `== pivot` -> eq, `> pivot` -> gt.
+    /// # Safety
+    /// Each write pointer must have at least `L` elements of capacity beyond its write index.
+    unsafe fn partition_3way_fast(
+        vals: Self::Simd,
+        pivot: Self::Simd,
+        lt_write: *mut T,
+        lt_cnt: &mut usize,
+        eq_write: *mut T,
+        eq_cnt: &mut usize,
+        gt_write: *mut T,
+        gt_cnt: &mut usize,
+    );
+
+    /// Like `partition_3way_fast`, but only the first `len` lanes are in range.
+    /// # Safety
+    /// Same capacity requirements as `partition_3way_fast`.
+    unsafe fn partition_3way_slow(
+        vals: Self::Simd,
+        len: Self::Simd,
+        pivot: Self::Simd,
+        lt_write: *mut T,
+        lt_cnt: &mut usize,
+        eq_write: *mut T,
+        eq_cnt: &mut usize,
+        gt_write: *mut T,
+        gt_cnt: &mut usize,
+    );
+
     /// Partition all `L` lanes of `keys` against `threshold`; `vals` follow their keys.
     /// # Safety
     /// All four write pointers must have at least `L` elements of capacity beyond their write index.
@@ -600,6 +630,7 @@ macro_rules! impl_simd_elem_32 {
             }
 
             avx2_partition_multi!($t, UNIQSHUF32, 0xFFu8, u8);
+            avx2_partition_3way!($t, UNIQSHUF32, 0xFFu8, u8);
         }
     };
 }
@@ -895,6 +926,7 @@ macro_rules! impl_simd_elem_64 {
             }
 
             avx2_partition_multi!($t, UNIQSHUF64, 0xFu8, u8);
+            avx2_partition_3way!($t, UNIQSHUF64, 0xFu8, u8);
         }
     };
 }
@@ -1254,6 +1286,14 @@ macro_rules! impl_simd_elem_32_avx512 {
             }
 
             avx512_partition_multi!(
+                $t,
+                0xFFFFu16,
+                u16,
+                _mm512_maskz_compress_epi32,
+                _mm512_mask_compressstoreu_epi32,
+                i32
+            );
+            avx512_partition_3way!(
                 $t,
                 0xFFFFu16,
                 u16,
@@ -1645,6 +1685,14 @@ macro_rules! impl_simd_elem_64_avx512 {
                 _mm512_mask_compressstoreu_epi64,
                 i64
             );
+            avx512_partition_3way!(
+                $t,
+                0xFFu8,
+                u8,
+                _mm512_maskz_compress_epi64,
+                _mm512_mask_compressstoreu_epi64,
+                i64
+            );
         }
     };
 }
@@ -1915,6 +1963,7 @@ macro_rules! impl_simd_elem_32_neon {
             }
 
             neon_partition_multi!($t, NEON_SHUF32, 0xFu8);
+            neon_partition_3way!($t, NEON_SHUF32, 0xFu8);
         }
     };
 }
@@ -2193,6 +2242,233 @@ macro_rules! impl_simd_elem_64_neon {
             }
 
             neon_partition_multi!($t, NEON_SHUF64, 0x3u8);
+            neon_partition_3way!($t, NEON_SHUF64, 0x3u8);
+        }
+    };
+}
+
+#[cfg(target_feature = "avx2")]
+macro_rules! avx2_partition_3way {
+    ($t:ty, $shuf:ident, $full:expr, $mt:ty) => {
+        #[inline(always)]
+        unsafe fn partition_3way_fast(
+            vals: Self::Simd,
+            pivot: Self::Simd,
+            lt_write: *mut $t,
+            lt_cnt: &mut usize,
+            eq_write: *mut $t,
+            eq_cnt: &mut usize,
+            gt_write: *mut $t,
+            gt_cnt: &mut usize,
+        ) {
+            unsafe {
+                use core::arch::x86_64::*;
+                use std::mem::transmute;
+
+                let lt = (pivot.simd_gt(vals).to_bitmask() as $mt) & $full;
+                let eq = (pivot.simd_eq(vals).to_bitmask() as $mt) & $full;
+                let gt = !(lt | eq) & $full;
+                let v: __m256i = transmute(vals);
+                let put = |m: $mt, w: *mut $t, c: &mut usize| {
+                    // table index = lanes to drop
+                    let key: __m256i = transmute($shuf[((!m) & $full) as usize]);
+                    _mm256_storeu_si256(
+                        w.add(*c) as *mut __m256i,
+                        _mm256_permutevar8x32_epi32(v, key),
+                    );
+                    *c += m.count_ones() as usize;
+                };
+                put(lt, lt_write, lt_cnt);
+                put(eq, eq_write, eq_cnt);
+                put(gt, gt_write, gt_cnt);
+            }
+        }
+
+        #[inline(always)]
+        unsafe fn partition_3way_slow(
+            vals: Self::Simd,
+            len: Self::Simd,
+            pivot: Self::Simd,
+            lt_write: *mut $t,
+            lt_cnt: &mut usize,
+            eq_write: *mut $t,
+            eq_cnt: &mut usize,
+            gt_write: *mut $t,
+            gt_cnt: &mut usize,
+        ) {
+            unsafe {
+                use core::arch::x86_64::*;
+                use std::mem::transmute;
+
+                let in_range = (len
+                    .simd_gt(<Self as SimdElem<$t>>::lane_indices())
+                    .to_bitmask() as $mt)
+                    & $full;
+                let lt = (pivot.simd_gt(vals).to_bitmask() as $mt) & in_range;
+                let eq = (pivot.simd_eq(vals).to_bitmask() as $mt) & in_range;
+                let gt = !(lt | eq) & in_range;
+                let v: __m256i = transmute(vals);
+                let put = |m: $mt, w: *mut $t, c: &mut usize| {
+                    let key: __m256i = transmute($shuf[((!m) & $full) as usize]);
+                    _mm256_storeu_si256(
+                        w.add(*c) as *mut __m256i,
+                        _mm256_permutevar8x32_epi32(v, key),
+                    );
+                    *c += m.count_ones() as usize;
+                };
+                put(lt, lt_write, lt_cnt);
+                put(eq, eq_write, eq_cnt);
+                put(gt, gt_write, gt_cnt);
+            }
+        }
+    };
+}
+
+#[cfg(target_feature = "avx512f")]
+macro_rules! avx512_partition_3way {
+    ($t:ty, $full:expr, $mt:ty, $cz:ident, $cs:ident, $ct:ty) => {
+        #[inline(always)]
+        unsafe fn partition_3way_fast(
+            vals: Self::Simd,
+            pivot: Self::Simd,
+            lt_write: *mut $t,
+            lt_cnt: &mut usize,
+            eq_write: *mut $t,
+            eq_cnt: &mut usize,
+            gt_write: *mut $t,
+            gt_cnt: &mut usize,
+        ) {
+            unsafe {
+                use core::arch::x86_64::*;
+                use std::mem::transmute;
+
+                let lt = (pivot.simd_gt(vals).to_bitmask() as $mt) & $full;
+                let eq = (pivot.simd_eq(vals).to_bitmask() as $mt) & $full;
+                let gt = !(lt | eq) & $full;
+                let v: __m512i = transmute(vals);
+                let put = |m: $mt, w: *mut $t, c: &mut usize| {
+                    let dst = w.add(*c);
+                    if CS {
+                        _mm512_storeu_si512(dst as *mut __m512i, $cz(m, v));
+                    } else {
+                        $cs(dst as *mut $ct, m, v);
+                    }
+                    *c += m.count_ones() as usize;
+                };
+                put(lt, lt_write, lt_cnt);
+                put(eq, eq_write, eq_cnt);
+                put(gt, gt_write, gt_cnt);
+            }
+        }
+
+        #[inline(always)]
+        unsafe fn partition_3way_slow(
+            vals: Self::Simd,
+            len: Self::Simd,
+            pivot: Self::Simd,
+            lt_write: *mut $t,
+            lt_cnt: &mut usize,
+            eq_write: *mut $t,
+            eq_cnt: &mut usize,
+            gt_write: *mut $t,
+            gt_cnt: &mut usize,
+        ) {
+            unsafe {
+                use core::arch::x86_64::*;
+                use std::mem::transmute;
+
+                let in_range = (len
+                    .simd_gt(<Self as SimdElem<$t>>::lane_indices())
+                    .to_bitmask() as $mt)
+                    & $full;
+                let lt = (pivot.simd_gt(vals).to_bitmask() as $mt) & in_range;
+                let eq = (pivot.simd_eq(vals).to_bitmask() as $mt) & in_range;
+                let gt = !(lt | eq) & in_range;
+                let v: __m512i = transmute(vals);
+                let put = |m: $mt, w: *mut $t, c: &mut usize| {
+                    let dst = w.add(*c);
+                    if CS {
+                        _mm512_storeu_si512(dst as *mut __m512i, $cz(m, v));
+                    } else {
+                        $cs(dst as *mut $ct, m, v);
+                    }
+                    *c += m.count_ones() as usize;
+                };
+                put(lt, lt_write, lt_cnt);
+                put(eq, eq_write, eq_cnt);
+                put(gt, gt_write, gt_cnt);
+            }
+        }
+    };
+}
+
+#[cfg(target_arch = "aarch64")]
+macro_rules! neon_partition_3way {
+    ($t:ty, $shuf:ident, $full:expr) => {
+        #[inline(always)]
+        unsafe fn partition_3way_fast(
+            vals: Self::Simd,
+            pivot: Self::Simd,
+            lt_write: *mut $t,
+            lt_cnt: &mut usize,
+            eq_write: *mut $t,
+            eq_cnt: &mut usize,
+            gt_write: *mut $t,
+            gt_cnt: &mut usize,
+        ) {
+            unsafe {
+                use core::arch::aarch64::*;
+                use std::mem::transmute;
+
+                let lt = (pivot.simd_gt(vals).to_bitmask() as u8) & $full;
+                let eq = (pivot.simd_eq(vals).to_bitmask() as u8) & $full;
+                let gt = !(lt | eq) & $full;
+                let v: uint8x16_t = transmute(vals);
+                let put = |m: u8, w: *mut $t, c: &mut usize| {
+                    // table index = lanes to keep
+                    let key = vld1q_u8($shuf[m as usize].as_ptr());
+                    vst1q_u8(w.add(*c) as *mut u8, vqtbl1q_u8(v, key));
+                    *c += m.count_ones() as usize;
+                };
+                put(lt, lt_write, lt_cnt);
+                put(eq, eq_write, eq_cnt);
+                put(gt, gt_write, gt_cnt);
+            }
+        }
+
+        #[inline(always)]
+        unsafe fn partition_3way_slow(
+            vals: Self::Simd,
+            len: Self::Simd,
+            pivot: Self::Simd,
+            lt_write: *mut $t,
+            lt_cnt: &mut usize,
+            eq_write: *mut $t,
+            eq_cnt: &mut usize,
+            gt_write: *mut $t,
+            gt_cnt: &mut usize,
+        ) {
+            unsafe {
+                use core::arch::aarch64::*;
+                use std::mem::transmute;
+
+                let in_range = (len
+                    .simd_gt(<Self as SimdElem<$t>>::lane_indices())
+                    .to_bitmask() as u8)
+                    & $full;
+                let lt = (pivot.simd_gt(vals).to_bitmask() as u8) & in_range;
+                let eq = (pivot.simd_eq(vals).to_bitmask() as u8) & in_range;
+                let gt = !(lt | eq) & in_range;
+                let v: uint8x16_t = transmute(vals);
+                let put = |m: u8, w: *mut $t, c: &mut usize| {
+                    let key = vld1q_u8($shuf[m as usize].as_ptr());
+                    vst1q_u8(w.add(*c) as *mut u8, vqtbl1q_u8(v, key));
+                    *c += m.count_ones() as usize;
+                };
+                put(lt, lt_write, lt_cnt);
+                put(eq, eq_write, eq_cnt);
+                put(gt, gt_write, gt_cnt);
+            }
         }
     };
 }

@@ -14,16 +14,22 @@ memory = []
 # Features for individual experiments
 simd_qh = []
 implicit_equal_buckets = ["wl_many_equal"]
+equal_buckets = ["wl_many_equal"]
 multiway = ["wl_heapsort"]
 radix = ["wl_heapsort"]
 competitors = ["ffi"]
 graphs = ["ffi"]
+lazy_qh = []
 decrease_key = ["memory"]
 pivots = []
 rebalancing = ["wl_mostly_push_decreasing"]
 buckets = []
 
 stats = ["layer_stats", "partition_stats"]
+
+floyd = []
+hellman = []
+iverson = []
 
 only_equals = []
 

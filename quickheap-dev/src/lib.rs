@@ -21,11 +21,19 @@ pub mod radix_quickheap;
 pub use radix_quickheap::RadixSimdQuickHeap;
 
 pub mod equal_quickheap;
-pub mod multi_quickheap;
-pub mod rebal_quickheap;
 pub use equal_quickheap::EqualSimdQuickHeap;
+
+pub mod multi_quickheap;
 pub use multi_quickheap::MultiSimdQuickHeap;
+
+pub mod rebal_quickheap;
 pub use rebal_quickheap::RebalSimdQuickHeap;
+
+pub mod lazy_quickheap;
+pub use lazy_quickheap::LazySimdQuickHeap;
+
+pub mod three_way_quickheap;
+pub use three_way_quickheap::EqualThreeWaySimdQuickHeap;
 
 #[doc(hidden)]
 pub mod buckets;
