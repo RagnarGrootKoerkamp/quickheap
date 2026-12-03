@@ -34,7 +34,11 @@ macro_rules! impl_s3q_heap {
 
             #[inline(always)]
             fn push(&mut self, t: $t) {
-                unsafe { $push(self.0, t + 1) }
+                // The heap reserves the type's lowest and highest values as
+                // sentinels. The shift keeps an unsigned 0 off the lower one;
+                // the cap keeps MAX - 1 (the clamped workload maximum) off the
+                // upper one, so that key pops as MAX - 2.
+                unsafe { $push(self.0, t.min(<$t>::MAX - 2) + 1) }
             }
 
             #[inline(always)]
@@ -122,3 +126,28 @@ impl_s3q_heap!(
     s3q_i64_counting_pq_reset_comparisons,
     s3q_i64_counting_pq_push_comparisons, s3q_i64_counting_pq_pop_comparisons
 );
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Workload keys are clamped to [MIN + 1, MAX - 1]; none may hit a sentinel.
+    #[test]
+    fn extreme_workload_keys_pop_in_order() {
+        let mut h = <S3qHeapI32 as Heap<i32>>::default();
+        for k in [i32::MAX - 1, i32::MIN + 1, 0] {
+            h.push(k);
+        }
+        assert_eq!(h.pop(), Some(i32::MIN + 1));
+        assert_eq!(h.pop(), Some(0));
+        assert_eq!(h.pop(), Some(i32::MAX - 2));
+        assert_eq!(h.pop(), None);
+
+        let mut h = <S3qHeapU32 as Heap<u32>>::default();
+        for k in [u32::MAX - 1, 0] {
+            h.push(k);
+        }
+        assert_eq!(h.pop(), Some(0));
+        assert_eq!(h.pop(), Some(u32::MAX - 2));
+    }
+}
