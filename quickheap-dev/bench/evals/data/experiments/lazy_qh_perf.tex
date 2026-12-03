@@ -1,0 +1,22 @@
+% requires: \usepackage{booktabs}, \usepackage{array}, \usepackage[T1]{fontenc}
+\begin{table}[t]
+  \centering
+  \caption{Profiling results for \texttt{lazy\_qh}: functions with the highest inclusive time.}
+  \label{tab:perf-lazy-qh}
+  \begin{tabular}{>{\raggedright\arraybackslash}p{0.7\linewidth}rr}
+    \toprule
+    Function & Self (\%) & Total (\%) \\
+    \midrule
+    \texttt{\textless{}LazySimdQuickHeap\textless{}i64,\allowbreak{} Avx512\textgreater{}\textgreater{}::\allowbreak{}pop} & 61.8 & 74.3 \\
+    \texttt{position\_\allowbreak{}min::\allowbreak{}\textless{}i64,\allowbreak{} Avx512\textgreater{}} & 11.7 & 11.7 \\
+    \texttt{\_\allowbreak{}realloc} & 0.0 & 0.8 \\
+    \texttt{\textless{}alloc::\allowbreak{}raw\_\allowbreak{}vec::\allowbreak{}RawVecInner\textgreater{}::\allowbreak{}finish\_\allowbreak{}grow} & 0.0 & 0.8 \\
+    \texttt{int\_\allowbreak{}realloc} & 0.0 & 0.8 \\
+    \texttt{\textless{}alloc::\allowbreak{}raw\_\allowbreak{}vec::\allowbreak{}RawVecInner\textless{}\_\allowbreak{}\textgreater{}\textgreater{}::\allowbreak{}reserve::\allowbreak{}do\_\allowbreak{}reserve\_\allowbreak{}and\_\allowbreak{}handle::\allowbreak{}\textless{}alloc::\allowbreak{}alloc::\allowbreak{}Global\textgreater{}} & 0.0 & 0.8 \\
+    \texttt{\_\allowbreak{}memmove\_\allowbreak{}avx512\_\allowbreak{}unaligned\_\allowbreak{}erms} & 0.8 & 0.8 \\
+    \texttt{\_\allowbreak{}free} & 0.0 & 0.3 \\
+    \texttt{\_\allowbreak{}GI\_\allowbreak{}\_\allowbreak{}\_\allowbreak{}munmap} & 0.3 & 0.3 \\
+    \texttt{\textless{}alloc::\allowbreak{}raw\_\allowbreak{}vec::\allowbreak{}RawVec\textless{}i64\textgreater{}\textgreater{}::\allowbreak{}grow\_\allowbreak{}one} & 0.0 & 0.1 \\
+    \bottomrule
+  \end{tabular}
+\end{table}

@@ -1,0 +1,22 @@
+% requires: \usepackage{booktabs}, \usepackage{array}, \usepackage[T1]{fontenc}
+\begin{table}[t]
+  \centering
+  \caption{Profiling results for \texttt{simd\_qh}: functions with the highest inclusive time.}
+  \label{tab:perf-simd-qh}
+  \begin{tabular}{>{\raggedright\arraybackslash}p{0.7\linewidth}rr}
+    \toprule
+    Function & Self (\%) & Total (\%) \\
+    \midrule
+    \texttt{\textless{}SimdQuickHeap\textless{}i64\textgreater{}\textgreater{}::\allowbreak{}pop} & 40.1 & 77.5 \\
+    \texttt{\textless{}SimdQuickHeap\textless{}i64\textgreater{}\textgreater{}::\allowbreak{}partition} & 36.6 & 37.5 \\
+    \texttt{\_\allowbreak{}realloc} & 0.0 & 0.9 \\
+    \texttt{\textless{}alloc::\allowbreak{}raw\_\allowbreak{}vec::\allowbreak{}RawVecInner\textgreater{}::\allowbreak{}finish\_\allowbreak{}grow} & 0.0 & 0.9 \\
+    \texttt{int\_\allowbreak{}realloc} & 0.0 & 0.9 \\
+    \texttt{\textless{}alloc::\allowbreak{}raw\_\allowbreak{}vec::\allowbreak{}RawVecInner\textless{}\_\allowbreak{}\textgreater{}\textgreater{}::\allowbreak{}reserve::\allowbreak{}do\_\allowbreak{}reserve\_\allowbreak{}and\_\allowbreak{}handle::\allowbreak{}\textless{}alloc::\allowbreak{}alloc::\allowbreak{}Global\textgreater{}} & 0.0 & 0.9 \\
+    \texttt{\_\allowbreak{}memmove\_\allowbreak{}avx512\_\allowbreak{}unaligned\_\allowbreak{}erms} & 0.9 & 0.9 \\
+    \texttt{\_\allowbreak{}free} & 0.0 & 0.4 \\
+    \texttt{\_\allowbreak{}GI\_\allowbreak{}\_\allowbreak{}\_\allowbreak{}munmap} & 0.3 & 0.3 \\
+    \texttt{\textless{}alloc::\allowbreak{}raw\_\allowbreak{}vec::\allowbreak{}RawVec\textless{}i64\textgreater{}\textgreater{}::\allowbreak{}grow\_\allowbreak{}one} & 0.0 & 0.1 \\
+    \bottomrule
+  \end{tabular}
+\end{table}

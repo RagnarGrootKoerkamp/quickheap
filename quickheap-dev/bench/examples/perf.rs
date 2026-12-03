@@ -14,6 +14,9 @@ use quickheap::simd::Avx2;
 use quickheap::simd::Avx512;
 use quickheap::simd::Neon;
 
+use quickheap::SimdQuickHeap;
+use quickheap_dev::lazy_quickheap::LazySimdQuickHeap;
+
 use quickheap_dev::buckets::{
     block_partitioning, list_block_bucket::ListBlockBucket, vec_block_bucket::VecBlockBucket,
     vec_bucket::VecBucket,
@@ -32,15 +35,16 @@ use std::time;
 
 fn run_variant_with_workload<T: Elem, H: Heap<T>, W: Workload>() {
     print!("\x1B[2J\x1B[1;1H");
-    println!("Run.");
+    println!(
+        "Run {}.",
+        type_name::<W>().replace("bench::workloads::", "")
+    );
     std::io::stdout().flush().unwrap();
 
-    let workload_name = type_name::<W>().replace("bench::workloads::", "");
+    let n: u64 = 2u64.pow(24);
+    const REPEATS: usize = 3;
 
-    let n: u64 = 2u64.pow(25);
-    const REPEATS: usize = 2;
-
-    for i in 0..REPEATS {
+    for _ in 0..REPEATS {
         std::io::stdout().flush().unwrap();
         let f = W::setup::<T, H>(n);
 
@@ -66,7 +70,7 @@ fn main() {
 
     type T = i64;
 
-    run_variant_with_workload::<
+    /* run_variant_with_workload::<
         T,
         quickheap_dev::ConfigurableSimdQuickHeap<
             T,                                          // Elem Type
@@ -85,5 +89,8 @@ fn main() {
             0,
         >,
         RandomConstantSizeManyEqual,
-    >();
+    >(); */
+
+    run_variant_with_workload::<T, SimdQuickHeap<T, Simd>, MonotoneConstantSize>();
+    // run_variant_with_workload::<T, LazySimdQuickHeap<T, Simd>, MonotoneConstantSize>();
 }
