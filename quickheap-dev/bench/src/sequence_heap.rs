@@ -35,10 +35,9 @@ macro_rules! impl_sequence_heap {
             #[inline(always)]
             fn push(&mut self, t: $t) {
                 // The heap reserves the type's lowest and highest values as
-                // sentinels. The shift keeps an unsigned 0 off the lower one;
-                // the cap keeps MAX - 1 (the clamped workload maximum) off the
-                // upper one, so that key pops as MAX - 2.
-                unsafe { $push(self.0, t.min(<$t>::MAX - 2) + 1) }
+                // sentinels.
+                let capped_key = t.min(<$t>::MAX - 2);
+                unsafe { $push(self.0, capped_key + 1) }
             }
 
             #[inline(always)]
@@ -132,7 +131,6 @@ impl_sequence_heap!(
 mod tests {
     use super::*;
 
-    // Workload keys are clamped to [MIN + 1, MAX - 1]; none may hit a sentinel.
     #[test]
     fn extreme_workload_keys_pop_in_order() {
         let mut h = <SequenceHeapI32 as Heap<i32>>::default();
