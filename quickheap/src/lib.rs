@@ -198,7 +198,7 @@ impl<T: ElemT + Default, S: simd::SimdElem<T>, P: VecPivotStrategy<T>> Default
 {
     fn default() -> Self {
         Self {
-            pivots: Vec::with_capacity(128),
+            pivots: simd::pivot_buffer::<T, S>(),
             buckets: (0..128).map(|_| vec![]).collect(),
             size: 0,
             _backend: PhantomData,
@@ -228,7 +228,7 @@ impl<T: ElemT + Default, S: simd::SimdElem<T>, P: VecPivotStrategy<T>> SimdQuick
     /// Push `t` onto the priority queue.
     #[inline(never)]
     pub fn push(&mut self, t: T) {
-        let target_layer = simd::push_position::<T, S>(&self.pivots, t);
+        let target_layer = unsafe { simd::push_position::<T, S>(&self.pivots, t) };
 
         let layer = &mut self.buckets[target_layer];
 
@@ -479,7 +479,7 @@ impl<T: ElemT + Debug, S: simd::SimdElem<T>> KvCore<T, S> {
 
     pub fn new() -> Self {
         Self {
-            pivots: Vec::with_capacity(128),
+            pivots: simd::pivot_buffer::<T, S>(),
             pivot_vals: Vec::with_capacity(128),
             keys: (0..128).map(|_| vec![]).collect(),
             values: (0..128).map(|_| vec![]).collect(),
@@ -524,7 +524,7 @@ impl<T: ElemT + Debug, S: simd::SimdElem<T>> KvCore<T, S> {
     #[inline(always)]
     fn layer_of(&self, key: T, val: T) -> usize {
         // pivots with p > key (SIMD, as before)
-        let mut l = simd::push_position::<T, S>(&self.pivots, key);
+        let mut l = unsafe { simd::push_position::<T, S>(&self.pivots, key) };
         // ties on the key: pair (key,val) < (pivot,pivot_val) -> lower layer
         while l < self.pivots.len() && self.pivots[l] == key && val < self.pivot_vals[l] {
             l += 1;

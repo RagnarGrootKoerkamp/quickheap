@@ -63,7 +63,7 @@ impl<T: ElemT + Default, S: simd::SimdElem<T>, R: VecRebalancingStrategy<T>> Def
 {
     fn default() -> Self {
         Self {
-            pivots: Vec::with_capacity(128),
+            pivots: simd::pivot_buffer::<T, S>(),
             buckets: (0..128).map(|_| vec![]).collect(),
             push_it: 0,
             pop_it: 0,
