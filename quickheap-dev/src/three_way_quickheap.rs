@@ -83,7 +83,7 @@ impl<T: ElemT + Default, S: simd::SimdElem<T>, const MASK: bool> Default
 {
     fn default() -> Self {
         Self {
-            pivots: Vec::with_capacity(128),
+            pivots: simd::pivot_buffer::<T, S>(),
             buckets: (0..128)
                 .map(|_| Bucket {
                     equal: false,

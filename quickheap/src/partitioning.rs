@@ -38,8 +38,9 @@ impl<T: ElemT, S: simd::SimdElem<T>> VecPartitioning<T, S> {
         cur_layer.reserve(S::L);
         next_layer.reserve(n + S::L);
 
-        unsafe { cur_layer.set_len(n + S::L) };
-        unsafe { next_layer.set_len(n + S::L) };
+        // The tail load below reads a whole register past `n`; write those slots so it reads
+        // initialized memory.
+        cur_layer.resize(n + S::L, T::zero());
 
         let n2 = n.next_multiple_of(S::L).saturating_sub(S::L);
         // let half = pivot_pos.next_multiple_of(S::L).saturating_sub(S::L);
@@ -105,9 +106,9 @@ impl<T: ElemT, S: simd::SimdElem<T>> VecPartitioning<T, S> {
         pivot_layer.reserve(n + S::L);
         next_layer.reserve(n + S::L);
 
-        unsafe { cur_layer.set_len(n + S::L) };
-        unsafe { pivot_layer.set_len(n + S::L) };
-        unsafe { next_layer.set_len(n + S::L) };
+        // The tail load below reads a whole register past `n`; write those slots so it reads
+        // initialized memory.
+        cur_layer.resize(n + S::L, T::zero());
 
         let n2 = n.next_multiple_of(S::L).saturating_sub(S::L);
 
@@ -190,12 +191,10 @@ impl<T: ElemT, S: simd::SimdElem<T>> VecPartitioning<T, S> {
         next_key_layer.reserve(n + S::L);
         next_val_layer.reserve(n + S::L);
 
-        unsafe {
-            cur_key_layer.set_len(n + S::L);
-            cur_val_layer.set_len(n + S::L);
-            next_key_layer.set_len(n + S::L);
-            next_val_layer.set_len(n + S::L)
-        };
+        // The tail loads below read a whole register past `n`; write those slots so they read
+        // initialized memory.
+        cur_key_layer.resize(n + S::L, T::zero());
+        cur_val_layer.resize(n + S::L, T::zero());
 
         let n2 = n.next_multiple_of(S::L).saturating_sub(S::L);
 
@@ -303,13 +302,12 @@ impl<T: ElemT, S: simd::SimdElem<T>> VecPartitioning<T, S> {
         // Reserve space in the next layers,
         // and make sure the current layer can hold a spare SIMD register.
         layers[0].reserve(S::L);
-        unsafe {
-            layers[0].set_len(n + S::L);
-        }
+        // The tail load below reads a whole register past `n`; write those slots so it reads
+        // initialized memory.
+        layers[0].resize(n + S::L, T::zero());
 
         for i in 0..num_buckets {
             layers[i].reserve(n + S::L);
-            unsafe { layers[i].set_len(n + S::L) };
         }
 
         let n2 = n.next_multiple_of(S::L).saturating_sub(S::L);
@@ -384,13 +382,12 @@ impl<T: ElemT, S: simd::SimdElem<T>> VecPartitioning<T, S> {
         // and make sure the current layer can hold a spare SIMD register.
 
         layers[0].reserve(S::L);
-        unsafe {
-            layers[0].set_len(n + S::L);
-        }
+        // The tail load below reads a whole register past `n`; write those slots so it reads
+        // initialized memory.
+        layers[0].resize(n + S::L, T::zero());
 
         for i in 0..P {
             layers[i].reserve(n + S::L);
-            unsafe { layers[i].set_len(n + S::L) };
         }
 
         let n2 = n.next_multiple_of(S::L).saturating_sub(S::L);

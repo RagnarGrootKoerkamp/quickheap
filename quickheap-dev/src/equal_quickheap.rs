@@ -63,7 +63,7 @@ pub struct EqualSimdQuickHeap<T: ElemT, S: simd::SimdElem<T>> {
 impl<T: ElemT + Default, S: simd::SimdElem<T>> Default for EqualSimdQuickHeap<T, S> {
     fn default() -> Self {
         Self {
-            pivots: Vec::with_capacity(128),
+            pivots: simd::pivot_buffer::<T, S>(),
             buckets: (0..128)
                 .map(|_| Bucket {
                     equal: false,

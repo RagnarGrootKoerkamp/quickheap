@@ -67,7 +67,7 @@ impl<T: ElemT + Default, S: simd::SimdElem<T>, const B: usize, const L: usize> D
 {
     fn default() -> Self {
         Self {
-            pivots: Vec::with_capacity(128),
+            pivots: simd::pivot_buffer::<T, S>(),
             buckets: (0..128).map(|_| vec![]).collect(),
             size: 0,
             _backend: PhantomData,

@@ -211,7 +211,7 @@ impl<
     fn default() -> Self {
         let free_arena = Box::into_raw(Box::from(BlockArena::<T, K, CAP>::new()));
         Self {
-            pivots: Vec::with_capacity(128),
+            pivots: simd::pivot_buffer::<T, S>(),
             buckets: (0..128).map(|_| B::default(free_arena)).collect(),
             equal_buckets: (0..128).map(|_| false).collect(),
             top_equal: false,
@@ -341,7 +341,7 @@ impl<
         debug_assert!(!EQUAL || (self.top_equal == self.equal_buckets[self.pivots.len()]));
 
         self.rebal_push_iteration += 1;
-        let target_layer = simd::push_position::<T, S>(&self.pivots, t);
+        let target_layer = unsafe { simd::push_position::<T, S>(&self.pivots, t) };
 
         if EQUAL
             && target_layer > 0
