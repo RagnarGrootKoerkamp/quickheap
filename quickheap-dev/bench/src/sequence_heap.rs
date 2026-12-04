@@ -34,6 +34,7 @@ macro_rules! impl_sequence_heap {
 
             #[inline(always)]
             fn push(&mut self, t: $t) {
+                assert!(t <= <$t>::MAX - 2, "value {t} is too large for s3q");
                 unsafe { $push(self.0, t + 1) }
             }
 

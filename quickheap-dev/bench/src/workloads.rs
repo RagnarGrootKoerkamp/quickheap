@@ -37,8 +37,8 @@ macro_rules! impl_elem {
                 if x == <$t>::MIN {
                     x = <$t>::MIN + 1;
                 }
-                if x == <$t>::MAX {
-                    x = <$t>::MAX - 1;
+                if x >= <$t>::MAX - 1 {
+                    x = <$t>::MAX - 2;
                 }
                 x as $t
             }
