@@ -271,7 +271,9 @@ struct Args {
     memory: bool,
 }
 
-fn bench_plots<T: Elem + Default + std::ops::Sub<Output = T> + quickheap_dev::ElemConstraint>()
+fn bench_plots<
+    T: Elem + Default + std::ops::Sub<Output = T> + quickheap_dev::ElemConstraint + quickheap::ElemT,
+>()
 where
     #[cfg(feature = "avx2")]
     Avx2: SimdElem<T>,
@@ -417,7 +419,12 @@ fn bench_comparisons() {
 }
 
 fn bench_ablation<
-    T: Elem + 'static + std::ops::Sub<Output = T> + quickheap_dev::ElemConstraint + Default,
+    T: Elem
+        + 'static
+        + std::ops::Sub<Output = T>
+        + quickheap_dev::ElemConstraint
+        + Default
+        + quickheap::ElemT,
 >()
 where
     #[cfg(feature = "avx2")]
