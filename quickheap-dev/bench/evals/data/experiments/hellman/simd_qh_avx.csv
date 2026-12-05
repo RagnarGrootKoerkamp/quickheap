@@ -1,0 +1,17 @@
+elem_type,simd_backend,n,workload,heap,nano_seconds
+i64,Avx2,1024,MonotoneConstantSize,"SimdQuickHeap",37.39
+i64,Avx2,4096,MonotoneConstantSize,"SimdQuickHeap",37.56
+i64,Avx2,16384,MonotoneConstantSize,"SimdQuickHeap",39.30
+i64,Avx2,65536,MonotoneConstantSize,"SimdQuickHeap",40.15
+i64,Avx2,262144,MonotoneConstantSize,"SimdQuickHeap",42.13
+i64,Avx2,1048576,MonotoneConstantSize,"SimdQuickHeap",44.14
+i64,Avx2,4194304,MonotoneConstantSize,"SimdQuickHeap",45.37
+i64,Avx2,16777216,MonotoneConstantSize,"SimdQuickHeap",47.25
+i64,Avx512,1024,MonotoneConstantSize,"SimdQuickHeap",33.46
+i64,Avx512,4096,MonotoneConstantSize,"SimdQuickHeap",33.72
+i64,Avx512,16384,MonotoneConstantSize,"SimdQuickHeap",35.36
+i64,Avx512,65536,MonotoneConstantSize,"SimdQuickHeap",36.67
+i64,Avx512,262144,MonotoneConstantSize,"SimdQuickHeap",45.31
+i64,Avx512,1048576,MonotoneConstantSize,"SimdQuickHeap",39.46
+i64,Avx512,4194304,MonotoneConstantSize,"SimdQuickHeap",40.58
+i64,Avx512,16777216,MonotoneConstantSize,"SimdQuickHeap",42.23
