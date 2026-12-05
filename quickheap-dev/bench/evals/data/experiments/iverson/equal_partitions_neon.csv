@@ -1,0 +1,17 @@
+elem_type,simd_backend,workload,n,heap,nano_seconds
+i64,Neon,Partition,1024,PartitionRandom,2.62
+i64,Neon,Partition,4096,PartitionRandom,2.56
+i64,Neon,Partition,16384,PartitionRandom,2.53
+i64,Neon,Partition,65536,PartitionRandom,2.85
+i64,Neon,Partition,262144,PartitionRandom,2.53
+i64,Neon,Partition,1048576,PartitionRandom,2.53
+i64,Neon,Partition,4194304,PartitionRandom,2.56
+i64,Neon,Partition,16777216,PartitionRandom,6.48
+i64,Neon,Partition,1024,PartitionOnlyEqual,2.62
+i64,Neon,Partition,4096,PartitionOnlyEqual,2.56
+i64,Neon,Partition,16384,PartitionOnlyEqual,2.53
+i64,Neon,Partition,65536,PartitionOnlyEqual,2.53
+i64,Neon,Partition,262144,PartitionOnlyEqual,2.52
+i64,Neon,Partition,1048576,PartitionOnlyEqual,2.53
+i64,Neon,Partition,4194304,PartitionOnlyEqual,2.55
+i64,Neon,Partition,16777216,PartitionOnlyEqual,6.39
