@@ -298,7 +298,7 @@ impl Workload for RandomConstantSizeManyEqual {
     const NORMALIZATION: u64 = 10;
     fn setup<T: Elem, H: Heap<T>>(n: u64) -> impl FnOnce() -> H {
         let mut h = H::default();
-        let stride = 2 << 9; // ~2 000
+        let stride = 2 << 9; // ~1 000
         let mut rng = fastrand::Rng::new();
         for _ in 0..(n + 50) {
             h.push(T::try_from(rng.u64(0..stride)));
@@ -420,9 +420,8 @@ impl Workload for MostlyPushDecreasing {
     const NORMALIZATION: u64 = 10;
     fn setup<T: Elem, H: Heap<T>>(n: u64) -> impl FnOnce() -> H {
         let mut h = H::default();
-        let stride = T::stride();
         let mut rng = fastrand::Rng::new();
-        let mut values = std::iter::repeat_with(|| rng.u64(0..stride))
+        let mut values = std::iter::repeat_with(|| rng.u64(0..))
             .take(10 * n as usize)
             .collect::<Vec<_>>();
 
