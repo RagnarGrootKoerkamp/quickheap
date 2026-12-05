@@ -7,16 +7,16 @@
     \toprule
     Function & Self (\%) & Total (\%) \\
     \midrule
-    \texttt{\textless{}LazySimdQuickHeap\textless{}i64,\allowbreak{} Avx512\textgreater{}\textgreater{}::\allowbreak{}pop} & 61.8 & 74.3 \\
-    \texttt{position\_\allowbreak{}min::\allowbreak{}\textless{}i64,\allowbreak{} Avx512\textgreater{}} & 11.7 & 11.7 \\
-    \texttt{\_\allowbreak{}realloc} & 0.0 & 0.8 \\
-    \texttt{\textless{}alloc::\allowbreak{}raw\_\allowbreak{}vec::\allowbreak{}RawVecInner\textgreater{}::\allowbreak{}finish\_\allowbreak{}grow} & 0.0 & 0.8 \\
-    \texttt{int\_\allowbreak{}realloc} & 0.0 & 0.8 \\
-    \texttt{\textless{}alloc::\allowbreak{}raw\_\allowbreak{}vec::\allowbreak{}RawVecInner\textless{}\_\allowbreak{}\textgreater{}\textgreater{}::\allowbreak{}reserve::\allowbreak{}do\_\allowbreak{}reserve\_\allowbreak{}and\_\allowbreak{}handle::\allowbreak{}\textless{}alloc::\allowbreak{}alloc::\allowbreak{}Global\textgreater{}} & 0.0 & 0.8 \\
-    \texttt{\_\allowbreak{}memmove\_\allowbreak{}avx512\_\allowbreak{}unaligned\_\allowbreak{}erms} & 0.8 & 0.8 \\
-    \texttt{\_\allowbreak{}free} & 0.0 & 0.3 \\
-    \texttt{\_\allowbreak{}GI\_\allowbreak{}\_\allowbreak{}\_\allowbreak{}munmap} & 0.3 & 0.3 \\
-    \texttt{\textless{}alloc::\allowbreak{}raw\_\allowbreak{}vec::\allowbreak{}RawVec\textless{}i64\textgreater{}\textgreater{}::\allowbreak{}grow\_\allowbreak{}one} & 0.0 & 0.1 \\
+    \texttt{\textless{}LazySimdQuickHeap\textless{}i64,\allowbreak{} Avx512\textgreater{}\textgreater{}::\allowbreak{}pop} & 24.1 & 74.8 \\
+    \texttt{\textless{}LazySimdQuickHeap\textless{}i64,\allowbreak{} Avx512\textgreater{}\textgreater{}::\allowbreak{}partition} & 35.1 & 36.9 \\
+    \texttt{\textless{}LazySimdQuickHeap\textless{}i64,\allowbreak{} Avx512\textgreater{}\textgreater{}::\allowbreak{}push} & 15.0 & 15.3 \\
+    \texttt{position\_\allowbreak{}min::\allowbreak{}\textless{}i64,\allowbreak{} Avx512\textgreater{}} & 13.8 & 13.8 \\
+    \texttt{\_\allowbreak{}realloc} & 0.0 & 2.1 \\
+    \texttt{\textless{}alloc::\allowbreak{}raw\_\allowbreak{}vec::\allowbreak{}RawVecInner\textgreater{}::\allowbreak{}finish\_\allowbreak{}grow} & 0.0 & 2.1 \\
+    \texttt{int\_\allowbreak{}realloc} & 0.0 & 2.1 \\
+    \texttt{\_\allowbreak{}memcpy\_\allowbreak{}evex\_\allowbreak{}unaligned\_\allowbreak{}erms} & 2.0 & 2.0 \\
+    \texttt{\textless{}alloc::\allowbreak{}raw\_\allowbreak{}vec::\allowbreak{}RawVecInner\textless{}\_\allowbreak{}\textgreater{}\textgreater{}::\allowbreak{}reserve::\allowbreak{}do\_\allowbreak{}reserve\_\allowbreak{}and\_\allowbreak{}handle::\allowbreak{}\textless{}alloc::\allowbreak{}alloc::\allowbreak{}Global\textgreater{}} & 0.0 & 1.8 \\
+    \texttt{\textless{}alloc::\allowbreak{}raw\_\allowbreak{}vec::\allowbreak{}RawVec\textless{}i64\textgreater{}\textgreater{}::\allowbreak{}grow\_\allowbreak{}one} & 0.0 & 0.3 \\
     \bottomrule
   \end{tabular}
 \end{table}

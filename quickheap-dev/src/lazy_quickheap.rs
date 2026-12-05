@@ -81,6 +81,7 @@ impl<T: ElemConstraint + ElemT + Default + Debug, S: simd::SimdElem<T>> LazySimd
     }
 
     /// Push `t` onto the priority queue.
+    #[inline(never)]
     pub fn push(&mut self, t: T) {
         #[cfg(feature = "layer_stats")]
         stats::layer_stats::record(self.pivots.len() + 1);
@@ -163,7 +164,7 @@ impl<T: ElemConstraint + ElemT + Default + Debug, S: simd::SimdElem<T>> LazySimd
         Some(min)
     }
 
-    #[inline(always)]
+    #[inline(never)]
     fn partition(&mut self) {
         let layer_size = self.buckets[self.pivots.len()].len();
         let total_layers = self.pivots.len() + 1;

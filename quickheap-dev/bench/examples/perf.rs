@@ -41,8 +41,8 @@ fn run_variant_with_workload<T: Elem, H: Heap<T>, W: Workload>() {
     );
     std::io::stdout().flush().unwrap();
 
-    let n: u64 = 2u64.pow(24);
-    const REPEATS: usize = 3;
+    let n: u64 = 2u64.pow(23);
+    const REPEATS: usize = 11;
 
     for _ in 0..REPEATS {
         std::io::stdout().flush().unwrap();

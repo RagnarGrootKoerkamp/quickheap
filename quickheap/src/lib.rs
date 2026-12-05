@@ -161,6 +161,7 @@ impl<T: ElemT + Default, S: simd::SimdElem<T>, P: VecPivotStrategy<T>> SimdQuick
     }
 
     /// Push `t` onto the priority queue.
+    #[inline(never)]
     pub fn push(&mut self, t: T) {
         let target_layer = simd::push_position::<T, S>(&self.pivots, t);
 
