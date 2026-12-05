@@ -957,8 +957,8 @@ fn competitors() {
     run(&mut e);
 }
 
-#[cfg(feature = "implicit_equal_buckets")]
-fn implicit_equal_buckets() {
+#[cfg(feature = "equal_buckets")]
+fn equal_buckets() {
     let heap_config;
     #[cfg(not(feature = "stats"))]
     {
@@ -971,6 +971,12 @@ fn implicit_equal_buckets() {
             },
             HeapConfig {
                 family: HeapFamily::EqualSimdQH,
+                config_simd: ConfigSimdQH::empty(),
+                config_radix: ConfigMulti::empty(),
+                config_multi: ConfigMulti::empty(),
+            },
+            HeapConfig {
+                family: HeapFamily::ThreeWayEqualSimdQH,
                 config_simd: ConfigSimdQH::empty(),
                 config_radix: ConfigMulti::empty(),
                 config_multi: ConfigMulti::empty(),
@@ -1007,83 +1013,6 @@ fn implicit_equal_buckets() {
                     n: 16,
                     sort: true,
                     equal: true,
-                    p: 2,
-                    multi_thresh: 0,
-                },
-                config_radix: ConfigMulti::empty(),
-                config_multi: ConfigMulti::empty(),
-            },
-        ];
-    }
-
-    let mut metrics;
-    #[cfg(not(feature = "stats"))]
-    {
-        let nano_timer = AnyMeasurement::F64(Box::new(NanoTimer::new()));
-        metrics = vec![nano_timer];
-    }
-
-    #[cfg(feature = "stats")]
-    {
-        let partition_measure = AnyMeasurement::String(Box::new(MeasurePartitionStats::new()));
-        let layer_measure = AnyMeasurement::Usize(Box::new(MeasureLayerStats::new()));
-        metrics = vec![layer_measure, partition_measure];
-    }
-
-    #[cfg(feature = "perf")]
-    {
-        let perf_measure = AnyMeasurement::String(Box::new(MeasurePerfStats::new()));
-        metrics.push(perf_measure);
-    }
-
-    let mut e = Experiment {
-        name: "Implicit Equal Buckets".to_string(),
-        output_name: "implicit_equal_buckets".to_string(),
-        ns: (11..=25).step_by(2).map(|i| (2usize).pow(i)).collect(),
-        heaps: heap_config,
-        workloads: vec![Work::MonotoneCS, Work::RandomManyEqual],
-        // types: vec![Type::I32, Type::I64],
-        types: vec![Type::I64],
-        metrics,
-    };
-
-    run(&mut e);
-}
-
-#[cfg(feature = "equal_buckets")]
-fn equal_buckets() {
-    let heap_config;
-    #[cfg(not(feature = "stats"))]
-    {
-        heap_config = vec![
-            HeapConfig {
-                family: HeapFamily::SimdQH,
-                config_simd: ConfigSimdQH::empty(),
-                config_radix: ConfigMulti::empty(),
-                config_multi: ConfigMulti::empty(),
-            },
-            HeapConfig {
-                family: HeapFamily::ThreeWayEqualSimdQH,
-                config_simd: ConfigSimdQH::empty(),
-                config_radix: ConfigMulti::empty(),
-                config_multi: ConfigMulti::empty(),
-            },
-        ];
-    }
-
-    #[cfg(feature = "stats")]
-    {
-        heap_config = vec![
-            HeapConfig {
-                family: HeapFamily::ConfigSimdQH,
-                config_simd: ConfigSimdQH {
-                    bucket: Buckets::Vec,
-                    pivot: MedianOf3,
-                    multi_pivot: EqualMedianOf2,
-                    rebal: Rebalancing::NoRebal,
-                    n: 16,
-                    sort: true,
-                    equal: false,
                     p: 2,
                     multi_thresh: 0,
                 },
@@ -2251,7 +2180,7 @@ macro_rules! dispatch_config_simdqh {
                 >($e, $writer);
             }
             /* Equal Buckets ConfigurableSimdQH */
-            #[cfg(feature = "implicit_equal_buckets")]
+            #[cfg(feature = "equal_buckets")]
             (
                 Buckets::Vec,
                 Pivots::MedianOf3,
@@ -2286,7 +2215,7 @@ macro_rules! dispatch_config_simdqh {
                 >($e, $writer);
             }
             /* Multiway Splits */
-            #[cfg(any(feature = "implicit_equal_buckets", feature = "multiway"))]
+            #[cfg(any(feature = "equal_buckets", feature = "multiway"))]
             (
                 Buckets::Vec,
                 Pivots::MedianOf3,
@@ -2320,7 +2249,7 @@ macro_rules! dispatch_config_simdqh {
                     $w,
                 >($e, $writer);
             }
-            #[cfg(any(feature = "implicit_equal_buckets", feature = "multiway"))]
+            #[cfg(any(feature = "equal_buckets", feature = "multiway"))]
             (
                 Buckets::Vec,
                 Pivots::MedianOf3,
@@ -2534,9 +2463,6 @@ fn main() {
 
     #[cfg(feature = "buckets")]
     buckets();
-
-    #[cfg(feature = "implicit_equal_buckets")]
-    implicit_equal_buckets();
 
     #[cfg(feature = "equal_buckets")]
     equal_buckets();
