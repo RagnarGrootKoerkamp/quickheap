@@ -42,9 +42,19 @@ OUT_DIR = DATA_DIR / "plots"
 KEY_COLS = ["elem_type", "simd_backend", "n", "workload", "heap"]
 INST_KEY_COLS = ["simd_backend", "instance", "workload", "heap"]
 LINESTYLES = {"Avx512": "-", "Avx2": "--", "Neon": ":"}
+WORKLOAD_NAMES = {"MonotoneConstantSize": "MCS", "RandomConstantSizeManyEqual": "RME"}
 
 FIG_W = 6.3      # inches, ~ A4 text width
 FIG_H = 3.4      # inches, height of one row of subplots
+
+MACHINES = {"avx": "hellman", "neon": "iverson"}   # default machine per file suffix
+
+def _machine_dir(cfg, suffix):
+    return DATA_DIR / cfg.get("machines", {}).get(suffix, MACHINES[suffix])
+
+def wl_name(cfg, wl):
+    """Per-experiment 'workload_mappings' override the global WORKLOAD_NAMES."""
+    return cfg.get("workload_mappings", {}).get(wl, WORKLOAD_NAMES.get(wl, wl))
 
 plt.rcParams.update({
     "font.size": 8,
@@ -83,10 +93,11 @@ def select_backends(df, cfg, metric=None):
     wanted = cfg.get("plot_backends")
     if not wanted:
         return available
-    missing = [b for b in wanted if b not in available]
+
+    missing = [b for b in wanted if b not in set(df["simd_backend"])]
     if missing:
-        print(f"[warn] plot_backends not in data{f' for {metric}' if metric else ''}: "
-              f"{missing} (available: {available})", file=sys.stderr)
+        print(f"[warn] plot_backends not in data: {missing} "
+                f"(available: {available})", file=sys.stderr)
     return [b for b in wanted if b in available]
 
 
@@ -105,13 +116,14 @@ def load(cfg):
 
     frames = []
     for suffix in ("neon", "avx"):
-        path = DATA_DIR / f"{name}_{suffix}.csv"
+        path = _machine_dir(cfg, suffix) / f"{name}_{suffix}.csv"
         if path.exists():
             frames.append(pd.read_csv(path, quotechar='"'))
     if not frames:
         raise FileNotFoundError(
-            f"No data found: {DATA_DIR / (name + '_neon.csv')} or {DATA_DIR / (name + '_avx.csv')}")
-    df = pd.concat(frames, ignore_index=True)  # columns only in one file -> NaN elsewhere
+            f"No data found: {_machine_dir(cfg, 'neon') / (name + '_neon.csv')} or "
+            f"{_machine_dir(cfg, 'avx') / (name + '_avx.csv')}")
+    df = pd.concat(frames, ignore_index=True)
 
     stats_path = DATA_DIR / f"{name}_stats.csv"
     stats = pd.read_csv(stats_path, quotechar='"') if stats_path.exists() else None
@@ -125,7 +137,7 @@ def load(cfg):
     if dup.any():
         raise ValueError(f"Duplicate rows:\n{df[dup][keys]}")
 
-    if stats is not None:
+    if stats is not None and not cfg.get("stats_table"):
         skeys = [k for k in keys if k != "simd_backend"]
         if "simd_backend" in stats.columns:
             raise ValueError(f"{stats_path.name} must not contain 'simd_backend' "
@@ -201,7 +213,6 @@ def make_plots(df, cfg):
             fig.tight_layout(rect=(0, 0.07 + 0.045 * nrows_leg, 1, 0.94))
             _save(fig, f"{cfg['name']}_{metric}_{workload}")
 
-
 def make_table(df, cfg):
     hm = cfg.get("heap_mappings", {})
     mm = cfg.get("metric_mappings", {})
@@ -265,7 +276,7 @@ def make_table(df, cfg):
                     cells.append("--" if v is None or ref is None else rf"{ref / v:.2f}$\times$")
                 lead = []
                 if multi_wl:
-                    lead.append(tex(wl) if wl_first and i == 0 else "")
+                    lead.append(tex(wl_name(cfg, wl)) if wl_first and i == 0 else "")
                 lead.append(tex(be) if i == 0 else "")
                 lead.append(tex(hm.get(h, h)))
                 lines.append(" & ".join(lead + cells) + r" \\")
@@ -274,13 +285,71 @@ def make_table(df, cfg):
 
     caption = f"type: {cfg['table_type']}, $n = {cfg['table_n']}$"
     if not multi_wl:
-        caption += f", workload: {tex(workloads[0])}"
+        caption += f", workload: {tex(wl_name(cfg, workloads[0]))}"
     lines += [r"\end{tabular}",
               rf"\caption{{{caption}}}", rf"\label{{tab:{cfg['name']}}}",
               r"\end{table}"]
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     (OUT_DIR / f"{cfg['name']}_table.tex").write_text("\n".join(lines) + "\n")
 
+
+def make_stats_table(df, cfg):
+    sc = cfg.get("stats_table")
+    if not sc:
+        return
+    cols = sc["cols"]
+    path = DATA_DIR / f"{cfg['name']}_stats.csv"
+    if not path.exists():
+        print(f"[warn] stats table: {path} not found", file=sys.stderr)
+        return
+    st = pd.read_csv(path, quotechar='"')
+
+    n = sc.get("n", cfg.get("table_n"))
+    typ = sc.get("type", cfg.get("table_type"))
+    if "n" in st.columns and n is not None:
+        st = st[st["n"] == n]
+    if "elem_type" in st.columns and typ is not None:
+        st = st[st["elem_type"] == typ]
+    if "workload" not in st.columns:
+        st = st.assign(workload=cfg.get("default_workload", cfg["name"]))
+
+    tw = sc.get("workload", cfg.get("table_workload"))
+    workloads = sorted(st["workload"].unique()) if tw in (None, "all") else as_list(tw)
+    heaps = sc.get("heaps") or list(dict.fromkeys(st["heap"]))
+    cols = [c for c in cols if c in st.columns]
+    hm, mm = cfg.get("heap_mappings", {}), cfg.get("metric_mappings", {})
+    multi_wl = len(workloads) > 1
+    n_lead = 2 if multi_wl else 1
+
+    header = (["Workload"] if multi_wl else []) + ["Heap"] + [tex(mm.get(c, c)) for c in cols]
+    lines = [r"\begin{table}[ht]", r"\centering",
+             r"\begin{tabular}{" + "l" * n_lead + "r" * len(cols) + "}", r"\hline",
+             " & ".join(header) + r" \\", r"\hline"]
+    for wl in workloads:
+        sub = st[st["workload"] == wl]
+        if sub.empty:
+            print(f"[warn] stats table: no data for workload={wl}", file=sys.stderr)
+            continue
+        for i, h in enumerate(heaps):
+            row = sub[sub["heap"] == h]
+            cells = ["--" if row.empty or pd.isna(row.iloc[0][c]) else _fmt_val(row.iloc[0][c])
+                     for c in cols]
+            lead = ([tex(wl_name(cfg, wl)) if i == 0 else ""] if multi_wl else []) + \
+                   [tex(hm.get(h, h))]
+            lines.append(" & ".join(lead + cells) + r" \\")
+        lines.append(r"\hline")
+
+    parts = []
+    if typ is not None:
+        parts.append(f"type: {typ}")
+    if n is not None:
+        parts.append(f"$n = {n}$")
+    if not multi_wl and workloads:
+        parts.append(f"workload: {tex(wl_name(cfg, workloads[0]))}")
+    lines += [r"\end{tabular}", rf"\caption{{{', '.join(parts)}}}",
+              rf"\label{{tab:{cfg['name']}_stats}}", r"\end{table}"]
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    (OUT_DIR / f"{cfg['name']}_stats_table.tex").write_text("\n".join(lines) + "\n")
 
 # ----------------------------------------------------------------- instance mode
 def _geomean(x):
@@ -434,6 +503,7 @@ def main():
         else:
             make_plots(df, cfg)
             make_table(df, cfg)
+            make_stats_table(df, cfg)
 
 
 if __name__ == "__main__":

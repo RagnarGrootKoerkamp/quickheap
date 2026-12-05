@@ -1,6 +1,82 @@
 [
   {
-    "name": "simd_qh",
+    "name": "pivots",
+    "heap_mappings":
+      {
+        "SimdQuickHeap": "SQH MedianOf3",
+        "SimdQuickHeap<MedianOfM<7>>": "SQH MedianOf7",
+        "SimdQuickHeap<LayerSizeDependentPivot>": "SQH LayerSizeDependent"
+      },
+    "heap_colors": {
+      "SimdQuickHeap": "xkcd:greenish blue",
+      "SimdQuickHeap<LayerSizeDependentPivot>": "xkcd:orange",
+      "SimdQuickHeap<MedianOfM<7>>": "xkcd:brown orange"
+    },
+    "metric_mappings": {"nano_seconds": "ns/op", "cache_misses_l2": "Cache Misses", "branch_misses": "Branch Misses"},
+    "plot_by": ["nano_seconds"],
+    "plot_types": ["i64"],
+    "table_n": 16777216,
+    "table_type": "i64",
+    "table_workload": "MonotoneConstantSize",
+    "table_backend": ["Avx512", "Avx2", "Neon"],
+    "table_cols": ["nano_seconds", "cache_misses_l2", "branch_misses"],
+    "show_speedup": true,
+    "speedup_metric": "nano_seconds"
+  },
+  {
+    "name": "equal_buckets",
+    "heap_mappings":
+      {
+        "SimdQuickHeap": "SQH",
+        "EqualThreeWaySimdQuickHeap": "Equal3Way",
+        "ConfigurableSimdQuickHeap<Vec,FlatPartitioning,MedianOfM<3>,EqualMultiMedianOfM<2>,NoRebalancing,16,0,0,true,false,2,0>": "SQH",
+        "EqualSimdQuickHeap": "ImplicitEqual",
+        "ConfigurableSimdQuickHeap<Vec,FlatPartitioning,MedianOfM<3>,EqualMultiMedianOfM<2>,NoRebalancing,16,0,0,true,true,2,0>": "ImplicitEqual"
+      },
+    "heap_colors": {
+      "SimdQuickHeap": "xkcd:greenish blue",
+      "EqualSimdQuickHeap": "xkcd:cobalt blue",
+      "EqualThreeWaySimdQuickHeap": "xkcd:aqua blue"
+    },
+    "metric_mappings": {"nano_seconds": "ns/op", "median_layers": "# Layers", "num_partitions": "# Partitions", "total_partitioned_elems": "# Partitioned Elems", "equal_buckets": "# Equal Buckets", "cache_misses_l2": "Cache Misses", "branch_misses": "Branch Misses"},
+    "plot_by": ["nano_seconds"],
+    "plot_backends": ["Avx2", "Avx512", "Neon"],
+    "plot_types": ["i64"],
+    "table_n": 33554432,
+    "table_type": "i64",
+    "table_workload": ["MonotoneConstantSize", "RandomConstantSizeManyEqual"],
+    "cache_sizes": [],
+    "table_backend": ["Avx512", "Avx2", "Neon"],
+    "table_cols": ["nano_seconds", "cache_misses_l2", "branch_misses"],
+    "stats_table": {
+      "cols": ["median_layers", "num_partitions", "total_partitioned_elems", "equal_buckets"]
+    },
+    "show_speedup": true,
+    "speedup_metric": "nano_seconds"
+  },
+  {
+    "name": "equal_partitions",
+    "heap_mappings":
+      {
+      },
+    "heap_colors": {
+      "PartitionRandom": "xkcd:pink",
+      "PartitionOnlyEqual": "xkcd:magenta"
+    },
+    "metric_mappings": {"nano_seconds": "ns/elem"},
+    "plot_by": ["nano_seconds"],
+    "plot_backends": ["Avx2", "Avx512", "Neon"],
+    "plot_types": ["i64"],
+    "table_n": 16777216,
+    "table_type": "i64",
+    "table_workload": ["Partition"],
+    "table_backend": ["Avx512", "Avx2", "Neon"],
+    "table_cols": ["nano_seconds"],
+    "show_speedup": true,
+    "speedup_metric": "nano_seconds"
+  },
+  {
+    "name": "lazy_qh",
     "heap_mappings":
       {
         "SimdQuickHeap": "SQH"
@@ -14,190 +90,7 @@
     "table_n": 16777216,
     "table_type": "i64",
     "table_workload": "MonotoneConstantSize",
-    "table_backend": ["Avx2", "Avx512", "Neon"],
-    "table_cols": ["nano_seconds"],
-    "show_speedup": true,
-    "speedup_metric": "nano_seconds"
-  },
-  {
-    "name": "pivots",
-    "heap_mappings":
-      {
-        "SimdQuickHeap": "SQH MedianOf3",
-        "SimdQuickHeap<MedianOfM<7>>": "SQH MedianOf7",
-        "SimdQuickHeap<LayerSizeDependentPivot>": "SQH LayerSizeDependent"
-      },
-    "heap_colors": {
-      "SimdQuickHeap": "xkcd:greenish blue",
-      "SimdQuickHeap<LayerSizeDependentPivot>": "xkcd:orange",
-      "SimdQuickHeap<MedianOfM<7>>": "xkcd:brown orange"
-    },
-    "metric_mappings": {"nano_seconds": "ns/op"},
-    "plot_by": ["nano_seconds"],
-    "plot_types": ["i64"],
-    "table_n": 16777216,
-    "table_type": "i64",
-    "table_workload": "MonotoneConstantSize",
     "table_backend": ["Avx512", "Avx2", "Neon"],
-    "table_cols": ["nano_seconds"],
-    "show_speedup": true,
-    "speedup_metric": "nano_seconds"
-  },
-  {
-    "name": "implicit_equal_buckets",
-    "heap_mappings":
-      {
-        "SimdQuickHeap": "SQH"
-      },
-    "heap_colors": {
-      "SimdQuickHeap": "xkcd:greenish blue",
-      "EqualSimdQuickHeap": "xkcd:cobalt blue"
-    },
-    "metric_mappings": {"nano_seconds": "ns/op"},
-    "plot_by": ["nano_seconds"],
-    "plot_backends": ["Avx512", "Avx2", "Neon"],
-    "plot_types": ["i64"],
-    "table_n": 33554432,
-    "table_type": "i64",
-    "table_workload": ["MonotoneConstantSize", "RandomConstantSizeManyEqual"],
-    "cache_sizes": [],
-    "table_backend": ["Neon", "Avx2", "Avx512"],
-    "table_cols": ["nano_seconds"],
-    "show_speedup": true,
-    "speedup_metric": "nano_seconds"
-  },
-  {
-    "name": "buckets",
-    "heap_mappings":
-      {
-        "SimdQuickHeap": "SQH",
-        "ConfigurableSimdQuickHeap<Vec,FlatPartitioning,MedianOfM<3>,EqualMultiMedianOfM<2>,NoRebalancing,16,0,0,true,false,2,0>": "Vec",
-        "ConfigurableSimdQuickHeap<VecBlockBucket<240,256>,BlockedPartitioning<240,256>,MedianOfM<3>,EqualMultiMedianOfM<2>,NoRebalancing,16,240,256,true,false,2,0>": "VecBlock",
-        "ConfigurableSimdQuickHeap<ListBlockBucket<240,256>,BlockedPartitioning<240,256>,MedianOfM<3>,EqualMultiMedianOfM<2>,NoRebalancing,16,240,256,true,false,2,0>": "ListBlock"
-      },
-    "heap_colors": {
-      "SimdQuickHeap": "xkcd:greenish blue",
-      "ConfigurableSimdQuickHeap<Vec,FlatPartitioning,MedianOfM<3>,EqualMultiMedianOfM<2>,NoRebalancing,16,0,0,true,false,2,0>": "xkcd:pink",
-      "ConfigurableSimdQuickHeap<VecBlockBucket<240,256>,BlockedPartitioning<240,256>,MedianOfM<3>,EqualMultiMedianOfM<2>,NoRebalancing,16,240,256,true,false,2,0>": "xkcd:magenta",
-      "ConfigurableSimdQuickHeap<ListBlockBucket<240,256>,BlockedPartitioning<240,256>,MedianOfM<3>,EqualMultiMedianOfM<2>,NoRebalancing,16,240,256,true,false,2,0>": "xkcd:rose pink"
-    },
-    "metric_mappings": {"nano_seconds": "Nano Seconds", "cache_misses_l2": "Cache Misses", "ipc": "IPC", "branches": "Branches", "branch_misses": "Branch Misses"},
-    "plot_by": ["nano_seconds"],
-    "plot_types": ["i32", "i64"],
-    "plot_backends": ["Avx512"],
-    "table_n": 16777216,
-    "table_type": "i64",
-    "table_workload": "MonotoneConstantSize",
-    "table_backend": ["Avx2", "Avx512"],
-    "table_cols": ["nano_seconds", "cache_misses_l2" ,"ipc", "branches", "branch_misses"],
-    "show_speedup": true,
-    "speedup_metric": "nano_seconds"
-  },
-  {
-    "name": "partitions",
-    "heap_mappings":
-      {
-      },
-    "heap_colors": {
-      "vec_partition": "xkcd:pink",
-      "vec_block_partition": "xkcd:magenta",
-      "list_block_partition": "xkcd:rose pink"
-    },
-    "metric_mappings": {"nano_seconds": "ns/op"},
-    "plot_by": ["nano_seconds"],
-    "plot_backends": ["Neon", "Avx512", "Avx2"],
-    "plot_types": ["i32", "i64"],
-    "table_n": 16777216,
-    "table_type": "i64",
-    "table_workload": ["OnlyPartition"],
-    "table_backend": ["Neon", "Avx512", "Avx2"],
-    "table_cols": ["nano_seconds"],
-    "show_speedup": true,
-    "speedup_metric": "nano_seconds"
-  },
-  {
-    "name": "partitions_equal",
-    "heap_mappings":
-      {
-      },
-    "heap_colors": {
-      "vec_partition": "xkcd:pink",
-      "vec_block_partition": "xkcd:magenta",
-      "list_block_partition": "xkcd:rose pink"
-    },
-    "metric_mappings": {"nano_seconds": "ns/op"},
-    "plot_by": ["nano_seconds"],
-    "plot_backends": ["Neon", "Avx512", "Avx2"],
-    "plot_types": ["i32", "i64"],
-    "table_n": 16777216,
-    "table_type": "i64",
-    "table_workload": ["OnlyPartition"],
-    "table_backend": ["Neon", "Avx512", "Avx2"],
-    "table_cols": ["nano_seconds"],
-    "show_speedup": true,
-    "speedup_metric": "nano_seconds"
-  },
-  {
-    "name": "multiway",
-    "heap_mappings":
-      {
-        "ConfigurableSimdQuickHeap<VecBucket,FlatPartitioning,MedianOfM<3>,EqualMultiMedianOfM<2>,NoRebalancing,16,0,0,true,false,2,0>": "CSQH",
-        "ConfigurableSimdQuickHeap<VecBucket,FlatPartitioning,MedianOfM<3>,EqualMultiMedianOfM<2>,NoRebalancing,16,0,0,true,false,4>": "Multi1024",
-        "ConfigurableSimdQuickHeap<VecBucket,FlatPartitioning,MedianOfM<3>,EqualMultiMedianOfM<2>,NoRebalancing,16,128,128,true,false,4,2048>": "Multi2048"
-      },
-    "heap_colors": {
-      "ConfigurableSimdQuickHeap<VecBucket,FlatPartitioning,MedianOfM<3>,EqualMultiMedianOfM<2>,NoRebalancing,16,0,0,true,false,2,0>": "xkcd:goldenrod",
-      "ConfigurableSimdQuickHeap<VecBucket,FlatPartitioning,MedianOfM<3>,EqualMultiMedianOfM<2>,NoRebalancing,16,0,0,true,false,4>": "xkcd:navy blue",
-      "ConfigurableSimdQuickHeap<VecBucket,FlatPartitioning,MedianOfM<3>,EqualMultiMedianOfM<2>,NoRebalancing,16,128,128,true,false,4,2048>": "xkcd:grey blue"
-    },
-    "metric_mappings": {"nano_seconds": "ns/op", "median_layers": "Median # layers"},
-    "plot_by": ["nano_seconds"],
-    "plot_types": ["i64"],
-    "table_n": 33554432,
-    "table_type": "i64",
-    "table_workload": "MonotoneConstantSize",
-    "table_backend": ["Avx2", "Avx512", "Neon"],
-    "table_cols": ["nano_seconds", "cache_misses_l2" ,"ipc", "branches", "branch_misses"],
-    "show_speedup": true,
-    "speedup_metric": "nano_seconds"
-  },
-  {
-    "name": "radix",
-    "heap_mappings": {
-        "SimdQuickHeap": "SQH"
-      },
-    "heap_colors": {
-    },
-    "metric_mappings": {"nano_seconds": "ns/op", "median_layers": "Median # layers"},
-    "plot_by": ["nano_seconds"],
-    "plot_types": ["i64"],
-    "table_n": 33554432,
-    "table_type": "i64",
-    "table_workload": "MonotoneConstantSize",
-    "table_backend": ["Avx2", "Avx512", "Neon"],
-    "table_cols": ["nano_seconds", "cache_misses_l2" ,"ipc", "branches", "branch_misses"],
-    "show_speedup": true,
-    "speedup_metric": "nano_seconds"
-  },
-  {
-    "name": "rebalancing",
-    "heap_mappings":
-      {
-        "SimdQuickHeap": "SQH"
-      },
-    "heap_colors": {
-      "SimdQuickHeap": "xkcd:greenish blue",
-      "ConfigurableSimdQuickHeap<VecBucket,FlatPartitioning,MedianOfM<3>,EqualMultiMedianOfM<2>,NoRebalancing,16,0,0,true,false,2,0>": "xkcd:navy blue",
-      "ConfigurableSimdQuickHeap<VecBucket,FlatPartitioning,MedianOfM<3>,EqualMultiMedianOfM<2>,NoRebalancing,16,0,0,true,true,2,0>": "xkcd:peach"
-    },
-    "metric_mappings": {"nano_seconds": "ns/op"},
-    "plot_by": ["nano_seconds"],
-    "plot_backends": ["Avx512"],
-    "plot_types": ["i64"],
-    "table_n": 1048576,
-    "table_type": "i64",
-    "table_workload": ["MonotoneConstantSize", "MostlyPushDecreasing"],
-    "table_backend": "Avx512",
     "table_cols": ["nano_seconds"],
     "show_speedup": true,
     "speedup_metric": "nano_seconds"
