@@ -13,6 +13,7 @@ memory = []
 
 # Features for individual experiments
 simd_qh = []
+scalar_qh = []
 equal_buckets = ["wl_many_equal"]
 multiway = ["wl_heapsort"]
 radix = ["wl_heapsort"]

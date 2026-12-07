@@ -725,6 +725,30 @@ pub struct Experiment {
     metrics: Vec<AnyMeasurement>,
 }
 
+#[cfg(feature = "scalar_qh")]
+fn scalar_qh() {
+    let heap_config = vec![HeapConfig {
+        family: HeapFamily::ScalarQH,
+        config_simd: ConfigSimdQH::empty(),
+        config_radix: ConfigMulti::empty(),
+        config_multi: ConfigMulti::empty(),
+    }];
+
+    let nano_timer = AnyMeasurement::F64(Box::new(NanoTimer::new()));
+
+    let mut e = Experiment {
+        name: "ScalarQuickHeap".to_string(),
+        output_name: "scalar_qh".to_string(),
+        ns: (10..=24).step_by(2).map(|i| (2usize).pow(i)).collect(),
+        heaps: heap_config,
+        workloads: vec![Work::MonotoneCS],
+        types: vec![Type::I64],
+        metrics: vec![nano_timer],
+    };
+
+    run(&mut e);
+}
+
 #[cfg(feature = "simd_qh")]
 fn simd_qh() {
     let heap_config = vec![HeapConfig {
@@ -2501,6 +2525,9 @@ fn main() {
 
     #[cfg(feature = "simd_qh")]
     simd_qh();
+
+    #[cfg(feature = "scalar_qh")]
+    scalar_qh();
 
     #[cfg(feature = "lazy_qh")]
     lazy_qh();
