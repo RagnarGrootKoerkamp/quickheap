@@ -75,12 +75,77 @@ pub use simd::Neon;
 
 pub use simd::SPLIT_PIVOTS_CUR_AND_NEXT;
 
-pub trait ElemT: PartialEq + PrimInt + BitAndAssign + BitOrAssign {}
-impl<T: PartialEq + PrimInt + BitAndAssign + BitOrAssign> ElemT for T {}
+pub trait Maskable {
+    fn key<const MASK: bool>(self) -> Self;
+    fn below_key<const MASK: bool>(self) -> Self;
+}
+
+pub trait ElemT: PartialEq + PrimInt + BitAndAssign + BitOrAssign + Maskable {}
+impl<T: PartialEq + PrimInt + BitAndAssign + BitOrAssign + Maskable> ElemT for T {}
+
+impl Maskable for u64 {
+    #[inline(always)]
+    fn key<const MASK: bool>(self) -> Self {
+        if MASK { self | 0xFFFF_FFFF } else { self }
+    }
+
+    #[inline(always)]
+    fn below_key<const MASK: bool>(self) -> Self {
+        if MASK {
+            (self & !0xFFFF_FFFF).wrapping_sub(1)
+        } else {
+            self.wrapping_sub(1)
+        }
+    }
+}
+
+impl Maskable for i64 {
+    #[inline(always)]
+    fn key<const MASK: bool>(self) -> Self {
+        if MASK { self | 0xFFFF_FFFF } else { self }
+    }
+
+    #[inline(always)]
+    fn below_key<const MASK: bool>(self) -> Self {
+        if MASK {
+            (self & !0xFFFF_FFFF).wrapping_sub(1)
+        } else {
+            self.wrapping_sub(1)
+        }
+    }
+}
+
+impl Maskable for u32 {
+    #[inline(always)]
+    fn key<const MASK: bool>(self) -> Self {
+        const { assert!(!MASK) };
+        self
+    }
+
+    #[inline(always)]
+    fn below_key<const MASK: bool>(self) -> Self {
+        const { assert!(!MASK) };
+        self.wrapping_sub(1)
+    }
+}
+
+impl Maskable for i32 {
+    #[inline(always)]
+    fn key<const MASK: bool>(self) -> Self {
+        const { assert!(!MASK) };
+        self
+    }
+
+    #[inline(always)]
+    fn below_key<const MASK: bool>(self) -> Self {
+        const { assert!(!MASK) };
+        self.wrapping_sub(1)
+    }
+}
 
 /* Constants for development testing */
-const SIMD_INSERT: bool = true;
-const LOWEST_LAYER_SIZE: usize = 128;
+const SIMD_INSERT: bool = false;
+const LOWEST_LAYER_SIZE: usize = 16;
 
 const SIMD_MIN_UNSORTED: bool = false;
 

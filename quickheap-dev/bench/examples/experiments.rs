@@ -64,11 +64,11 @@ use quickheap_dev::rebalancing_strategies::{
     ExponentialUpperBoundRebalancing, PivotForgetting, RandomizedRebalancing,
 };
 
-#[cfg(any(feature = "graphs", feature = "decrease_key"))]
+#[cfg(feature = "graph_features")]
 use bench::{
     dijkstra::DijkstraQuery,
     graph::Graph,
-    graph_workloads::{DijkstraWorkload, GraphWorkload, PrimWorkload, prim::PrimMST},
+    graph_workloads::{DijkstraWorkload, GraphWorkload, PrimWorkload},
 };
 
 #[cfg(feature = "decrease_key")]
@@ -1058,7 +1058,51 @@ fn equal_buckets() {
         metrics,
     };
 
-    run(&mut e);
+    #[cfg(not(feature = "graph_features"))]
+    {
+        run(&mut e);
+        return;
+    }
+
+    println!("Read graphs.");
+    let graphs = read_graphs_u32();
+
+    let mut writer;
+    let top_line = "simd_backend,workload,heap,instance,nano_seconds\n";
+    #[cfg(target_feature = "avx512f")]
+    {
+        writer = build_writer("equal_buckets_graphs_avx");
+        writer.write_all(top_line.as_bytes()).unwrap();
+        writer.flush().expect("Flush the writer");
+
+        run_graph::<simd::Avx2, SimdQuickHeap<u64, simd::Avx2>>(&graphs, &mut writer);
+        // run_graph::<simd::Avx2, EqualSimdQuickHeap<u64, simd::Avx2>>(&graphs, &mut writer);
+        run_graph::<simd::Avx2, EqualThreeWaySimdQuickHeap<u64, simd::Avx2, true>>(
+            &graphs,
+            &mut writer,
+        );
+
+        run_graph::<simd::Avx512, SimdQuickHeap<u64, simd::Avx512>>(&graphs, &mut writer);
+        // run_graph::<simd::Avx512, EqualSimdQuickHeap<u64, simd::Avx512>>(&graphs, &mut writer);
+        run_graph::<simd::Avx512, EqualThreeWaySimdQuickHeap<u64, simd::Avx512, true>>(
+            &graphs,
+            &mut writer,
+        );
+    }
+
+    #[cfg(target_arch = "aarch64")]
+    {
+        writer = build_writer("equal_buckets_graphs_neon");
+        writer.write_all(top_line.as_bytes()).unwrap();
+        writer.flush().expect("Flush the writer");
+
+        run_graph::<simd::Neon, SimdQuickHeap<u64, simd::Neon>>(&graphs, &mut writer);
+        // run_graph::<simd::Neon, EqualSimdQuickHeap<u64, simd::Neon>>(&graphs, &mut writer);
+        run_graph::<simd::Neon, EqualThreeWaySimdQuickHeap<u64, simd::Neon, true>>(
+            &graphs,
+            &mut writer,
+        );
+    }
 }
 
 #[cfg(feature = "rebalancing")]
@@ -1319,7 +1363,7 @@ fn multiway() {
     run(&mut e);
 }
 
-#[cfg(any(feature = "graphs", feature = "decrease_key"))]
+#[cfg(feature = "graph_features")]
 fn read_paths() -> Vec<PathBuf> {
     // Scan `path` for all input files.
     let path = PathBuf::from("input/");
@@ -1335,7 +1379,7 @@ fn read_paths() -> Vec<PathBuf> {
     paths
 }
 
-#[cfg(any(feature = "graphs", feature = "decrease_key"))]
+#[cfg(feature = "graph_features")]
 fn read_graphs_u64() -> Vec<(String, Graph<u64>)> {
     let paths = read_paths();
     let mut graphs: Vec<(String, Graph<u64>)> = vec![];
@@ -1354,7 +1398,7 @@ fn read_graphs_u64() -> Vec<(String, Graph<u64>)> {
     graphs
 }
 
-#[cfg(any(feature = "graphs", feature = "decrease_key"))]
+#[cfg(feature = "graph_features")]
 fn read_graphs_u32() -> Vec<(String, Graph<u32>)> {
     let paths = read_paths();
     let mut graphs: Vec<(String, Graph<u32>)> = vec![];
@@ -1373,7 +1417,7 @@ fn read_graphs_u32() -> Vec<(String, Graph<u32>)> {
     graphs
 }
 
-#[cfg(feature = "graphs")]
+#[cfg(feature = "graph_features")]
 fn run_graph<S: SimdElem<u64>, H: Heap<u64>>(
     graphs: &Vec<(String, Graph<u32>)>,
     writer: &mut BufWriter<File>,
@@ -1671,7 +1715,7 @@ fn sanitize(s: String) -> String {
         .replace("", "")
 }
 
-#[cfg(any(feature = "graphs", feature = "decrease_key"))]
+#[cfg(feature = "graph_features")]
 fn sanitize_graph(s: String) -> String {
     s.replace(",Avx2", "")
         .replace(",Avx512", "")

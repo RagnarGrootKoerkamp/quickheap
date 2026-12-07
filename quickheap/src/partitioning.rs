@@ -1,5 +1,5 @@
-use crate::ElemT;
 use crate::simd;
+use crate::{ElemT, Maskable};
 use std::marker::PhantomData;
 use std::ptr;
 
@@ -88,7 +88,7 @@ impl<T: ElemT, S: simd::SimdElem<T>> VecPartitioning<T, S> {
     }
 
     #[inline]
-    pub fn partition_3way(
+    pub fn partition_3way<const MASK: bool>(
         cur_layer: &mut Vec<T>,
         pivot_layer: &mut Vec<T>,
         next_layer: &mut Vec<T>,
@@ -115,7 +115,7 @@ impl<T: ElemT, S: simd::SimdElem<T>> VecPartitioning<T, S> {
         let mut cur_len = 0;
         let mut pivot_len = 0;
         let mut next_len = 0;
-        let threshold = S::splat(pivot);
+        let threshold = S::splat(pivot.key::<MASK>());
 
         let cur_layer_ptr = cur_layer.as_mut_ptr();
         let pivot_layer_ptr = pivot_layer.as_mut_ptr();
@@ -123,7 +123,7 @@ impl<T: ElemT, S: simd::SimdElem<T>> VecPartitioning<T, S> {
 
         for i in (0..n2).step_by(S::L) {
             unsafe {
-                S::partition_3way_fast(
+                S::partition_3way_fast::<MASK>(
                     S::simd_from_ptr(cur_layer_ptr.add(i)),
                     threshold,
                     next_layer_ptr,
@@ -138,7 +138,7 @@ impl<T: ElemT, S: simd::SimdElem<T>> VecPartitioning<T, S> {
 
         if n2 < n {
             unsafe {
-                S::partition_3way_slow(
+                S::partition_3way_slow::<MASK>(
                     S::simd_from_ptr(cur_layer_ptr.add(n2)),
                     S::splat(S::from_usize(n - n2)),
                     threshold,

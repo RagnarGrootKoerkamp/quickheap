@@ -30,6 +30,8 @@ floyd = []
 hellman = []
 iverson = []
 
+graph_features = []
+
 only_equals = []
 
 # Features to reduce compile time of experiments

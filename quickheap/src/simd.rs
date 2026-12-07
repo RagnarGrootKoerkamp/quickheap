@@ -132,7 +132,7 @@ pub unsafe trait SimdElem<T>: 'static {
     /// `< pivot` -> lt, `== pivot` -> eq, `> pivot` -> gt.
     /// # Safety
     /// Each write pointer must have at least `L` elements of capacity beyond its write index.
-    unsafe fn partition_3way_fast(
+    unsafe fn partition_3way_fast<const MASK: bool>(
         vals: Self::Simd,
         pivot: Self::Simd,
         lt_write: *mut T,
@@ -146,7 +146,7 @@ pub unsafe trait SimdElem<T>: 'static {
     /// Like `partition_3way_fast`, but only the first `len` lanes are in range.
     /// # Safety
     /// Same capacity requirements as `partition_3way_fast`.
-    unsafe fn partition_3way_slow(
+    unsafe fn partition_3way_slow<const MASK: bool>(
         vals: Self::Simd,
         len: Self::Simd,
         pivot: Self::Simd,
@@ -630,7 +630,7 @@ macro_rules! impl_simd_elem_32 {
             }
 
             avx2_partition_multi!($t, UNIQSHUF32, 0xFFu8, u8);
-            avx2_partition_3way!($t, UNIQSHUF32, 0xFFu8, u8);
+            avx2_partition_3way!($t, UNIQSHUF32, 0xFFu8, u8, 0);
         }
     };
 }
@@ -926,7 +926,7 @@ macro_rules! impl_simd_elem_64 {
             }
 
             avx2_partition_multi!($t, UNIQSHUF64, 0xFu8, u8);
-            avx2_partition_3way!($t, UNIQSHUF64, 0xFu8, u8);
+            avx2_partition_3way!($t, UNIQSHUF64, 0xFu8, u8, 0xFFFF_FFFF);
         }
     };
 }
@@ -1299,7 +1299,8 @@ macro_rules! impl_simd_elem_32_avx512 {
                 u16,
                 _mm512_maskz_compress_epi32,
                 _mm512_mask_compressstoreu_epi32,
-                i32
+                i32,
+                0
             );
         }
     };
@@ -1691,7 +1692,8 @@ macro_rules! impl_simd_elem_64_avx512 {
                 u8,
                 _mm512_maskz_compress_epi64,
                 _mm512_mask_compressstoreu_epi64,
-                i64
+                i64,
+                0xFFFF_FFFF
             );
         }
     };
@@ -1963,7 +1965,7 @@ macro_rules! impl_simd_elem_32_neon {
             }
 
             neon_partition_multi!($t, NEON_SHUF32, 0xFu8);
-            neon_partition_3way!($t, NEON_SHUF32, 0xFu8);
+            neon_partition_3way!($t, NEON_SHUF32, 0xFu8, 0);
         }
     };
 }
@@ -2242,16 +2244,16 @@ macro_rules! impl_simd_elem_64_neon {
             }
 
             neon_partition_multi!($t, NEON_SHUF64, 0x3u8);
-            neon_partition_3way!($t, NEON_SHUF64, 0x3u8);
+            neon_partition_3way!($t, NEON_SHUF64, 0x3u8, 0xFFFF_FFFF);
         }
     };
 }
 
 #[cfg(target_feature = "avx2")]
 macro_rules! avx2_partition_3way {
-    ($t:ty, $shuf:ident, $full:expr, $mt:ty) => {
+    ($t:ty, $shuf:ident, $full:expr, $mt:ty, $low:expr) => {
         #[inline(always)]
-        unsafe fn partition_3way_fast(
+        unsafe fn partition_3way_fast<const MASK: bool>(
             vals: Self::Simd,
             pivot: Self::Simd,
             lt_write: *mut $t,
@@ -2261,12 +2263,19 @@ macro_rules! avx2_partition_3way {
             gt_write: *mut $t,
             gt_cnt: &mut usize,
         ) {
+            const { assert!(!MASK || $low as u64 != 0) };
+
             unsafe {
                 use core::arch::x86_64::*;
                 use std::mem::transmute;
 
-                let lt = (pivot.simd_gt(vals).to_bitmask() as $mt) & $full;
-                let eq = (pivot.simd_eq(vals).to_bitmask() as $mt) & $full;
+                let cv = if MASK {
+                    vals | <Self as SimdElem<$t>>::splat($low as $t)
+                } else {
+                    vals
+                };
+                let lt = (pivot.simd_gt(cv).to_bitmask() as $mt) & $full;
+                let eq = (pivot.simd_eq(cv).to_bitmask() as $mt) & $full;
                 let gt = !(lt | eq) & $full;
                 let v: __m256i = transmute(vals);
                 let put = |m: $mt, w: *mut $t, c: &mut usize| {
@@ -2285,7 +2294,7 @@ macro_rules! avx2_partition_3way {
         }
 
         #[inline(always)]
-        unsafe fn partition_3way_slow(
+        unsafe fn partition_3way_slow<const MASK: bool>(
             vals: Self::Simd,
             len: Self::Simd,
             pivot: Self::Simd,
@@ -2296,6 +2305,8 @@ macro_rules! avx2_partition_3way {
             gt_write: *mut $t,
             gt_cnt: &mut usize,
         ) {
+            const { assert!(!MASK || $low as u64 != 0) };
+
             unsafe {
                 use core::arch::x86_64::*;
                 use std::mem::transmute;
@@ -2304,8 +2315,14 @@ macro_rules! avx2_partition_3way {
                     .simd_gt(<Self as SimdElem<$t>>::lane_indices())
                     .to_bitmask() as $mt)
                     & $full;
-                let lt = (pivot.simd_gt(vals).to_bitmask() as $mt) & in_range;
-                let eq = (pivot.simd_eq(vals).to_bitmask() as $mt) & in_range;
+
+                let cv = if MASK {
+                    vals | <Self as SimdElem<$t>>::splat($low as $t)
+                } else {
+                    vals
+                };
+                let lt = (pivot.simd_gt(cv).to_bitmask() as $mt) & in_range;
+                let eq = (pivot.simd_eq(cv).to_bitmask() as $mt) & in_range;
                 let gt = !(lt | eq) & in_range;
                 let v: __m256i = transmute(vals);
                 let put = |m: $mt, w: *mut $t, c: &mut usize| {
@@ -2326,9 +2343,9 @@ macro_rules! avx2_partition_3way {
 
 #[cfg(target_feature = "avx512f")]
 macro_rules! avx512_partition_3way {
-    ($t:ty, $full:expr, $mt:ty, $cz:ident, $cs:ident, $ct:ty) => {
+    ($t:ty, $full:expr, $mt:ty, $cz:ident, $cs:ident, $ct:ty, $low:expr) => {
         #[inline(always)]
-        unsafe fn partition_3way_fast(
+        unsafe fn partition_3way_fast<const MASK: bool>(
             vals: Self::Simd,
             pivot: Self::Simd,
             lt_write: *mut $t,
@@ -2338,12 +2355,19 @@ macro_rules! avx512_partition_3way {
             gt_write: *mut $t,
             gt_cnt: &mut usize,
         ) {
+            const { assert!(!MASK || $low as u64 != 0) };
             unsafe {
                 use core::arch::x86_64::*;
                 use std::mem::transmute;
 
-                let lt = (pivot.simd_gt(vals).to_bitmask() as $mt) & $full;
-                let eq = (pivot.simd_eq(vals).to_bitmask() as $mt) & $full;
+                let cv = if MASK {
+                    vals | <Self as SimdElem<$t>>::splat($low as $t)
+                } else {
+                    vals
+                };
+                let lt = (pivot.simd_gt(cv).to_bitmask() as $mt) & $full;
+                let eq = (pivot.simd_eq(cv).to_bitmask() as $mt) & $full;
+
                 let gt = !(lt | eq) & $full;
                 let v: __m512i = transmute(vals);
                 let put = |m: $mt, w: *mut $t, c: &mut usize| {
@@ -2362,7 +2386,7 @@ macro_rules! avx512_partition_3way {
         }
 
         #[inline(always)]
-        unsafe fn partition_3way_slow(
+        unsafe fn partition_3way_slow<const MASK: bool>(
             vals: Self::Simd,
             len: Self::Simd,
             pivot: Self::Simd,
@@ -2373,6 +2397,8 @@ macro_rules! avx512_partition_3way {
             gt_write: *mut $t,
             gt_cnt: &mut usize,
         ) {
+            const { assert!(!MASK || $low as u64 != 0) };
+
             unsafe {
                 use core::arch::x86_64::*;
                 use std::mem::transmute;
@@ -2381,8 +2407,14 @@ macro_rules! avx512_partition_3way {
                     .simd_gt(<Self as SimdElem<$t>>::lane_indices())
                     .to_bitmask() as $mt)
                     & $full;
-                let lt = (pivot.simd_gt(vals).to_bitmask() as $mt) & in_range;
-                let eq = (pivot.simd_eq(vals).to_bitmask() as $mt) & in_range;
+
+                let cv = if MASK {
+                    vals | <Self as SimdElem<$t>>::splat($low as $t)
+                } else {
+                    vals
+                };
+                let lt = (pivot.simd_gt(cv).to_bitmask() as $mt) & in_range;
+                let eq = (pivot.simd_eq(cv).to_bitmask() as $mt) & in_range;
                 let gt = !(lt | eq) & in_range;
                 let v: __m512i = transmute(vals);
                 let put = |m: $mt, w: *mut $t, c: &mut usize| {
@@ -2404,9 +2436,9 @@ macro_rules! avx512_partition_3way {
 
 #[cfg(target_arch = "aarch64")]
 macro_rules! neon_partition_3way {
-    ($t:ty, $shuf:ident, $full:expr) => {
+    ($t:ty, $shuf:ident, $full:expr, $low:expr) => {
         #[inline(always)]
-        unsafe fn partition_3way_fast(
+        unsafe fn partition_3way_fast<const MASK: bool>(
             vals: Self::Simd,
             pivot: Self::Simd,
             lt_write: *mut $t,
@@ -2416,12 +2448,19 @@ macro_rules! neon_partition_3way {
             gt_write: *mut $t,
             gt_cnt: &mut usize,
         ) {
+            const { assert!(!MASK || $low as u64 != 0) };
+
             unsafe {
                 use core::arch::aarch64::*;
                 use std::mem::transmute;
 
-                let lt = (pivot.simd_gt(vals).to_bitmask() as u8) & $full;
-                let eq = (pivot.simd_eq(vals).to_bitmask() as u8) & $full;
+                let cv = if MASK {
+                    vals | <Self as SimdElem<$t>>::splat($low as $t)
+                } else {
+                    vals
+                };
+                let lt = (pivot.simd_gt(cv).to_bitmask() as u8) & $full;
+                let eq = (pivot.simd_eq(cv).to_bitmask() as u8) & $full;
                 let gt = !(lt | eq) & $full;
                 let v: uint8x16_t = transmute(vals);
                 let put = |m: u8, w: *mut $t, c: &mut usize| {
@@ -2437,7 +2476,7 @@ macro_rules! neon_partition_3way {
         }
 
         #[inline(always)]
-        unsafe fn partition_3way_slow(
+        unsafe fn partition_3way_slow<const MASK: bool>(
             vals: Self::Simd,
             len: Self::Simd,
             pivot: Self::Simd,
@@ -2448,6 +2487,8 @@ macro_rules! neon_partition_3way {
             gt_write: *mut $t,
             gt_cnt: &mut usize,
         ) {
+            const { assert!(!MASK || $low as u64 != 0) };
+
             unsafe {
                 use core::arch::aarch64::*;
                 use std::mem::transmute;
@@ -2456,8 +2497,14 @@ macro_rules! neon_partition_3way {
                     .simd_gt(<Self as SimdElem<$t>>::lane_indices())
                     .to_bitmask() as u8)
                     & $full;
-                let lt = (pivot.simd_gt(vals).to_bitmask() as u8) & in_range;
-                let eq = (pivot.simd_eq(vals).to_bitmask() as u8) & in_range;
+
+                let cv = if MASK {
+                    vals | <Self as SimdElem<$t>>::splat($low as $t)
+                } else {
+                    vals
+                };
+                let lt = (pivot.simd_gt(cv).to_bitmask() as u8) & in_range;
+                let eq = (pivot.simd_eq(cv).to_bitmask() as u8) & in_range;
                 let gt = !(lt | eq) & in_range;
                 let v: uint8x16_t = transmute(vals);
                 let put = |m: u8, w: *mut $t, c: &mut usize| {

@@ -31,7 +31,7 @@ struct Bucket<T> {
     data: Vec<T>,
 }
 
-fn pick_pivot<T: ElemT, const M: usize>(layer: &[T]) -> (T, usize, bool) {
+fn pick_pivot<T: ElemT, const M: usize, const MASK: bool>(layer: &[T]) -> (T, usize, bool) {
     let n = layer.len();
     let mut rng = fastrand::Rng::new();
     let mut pivots: [(T, usize); M] = std::array::from_fn(|_| {
@@ -41,7 +41,10 @@ fn pick_pivot<T: ElemT, const M: usize>(layer: &[T]) -> (T, usize, bool) {
 
     let (left, med, right) = pivots.select_nth_unstable(M / 2);
     // Pick the heuristic you want:
-    let equal = left.iter().chain(right.iter()).all(|p| p.0 == med.0); // all samples equal
+    let equal = left
+        .iter()
+        .chain(right.iter())
+        .all(|p| p.0.key::<{ MASK }>() == med.0.key::<{ MASK }>()); // all samples equal
 
     (med.0, med.1, equal)
 }
@@ -50,7 +53,7 @@ fn pick_pivot<T: ElemT, const M: usize>(layer: &[T]) -> (T, usize, bool) {
 ///
 /// - `T`: the element type: `u32`, `i32`, `u64`, or `i64`.
 /// - `S`: an optional tag to select the SIMD backend: [`Avx2`], [`Avx512`], or [`Neon`].
-pub struct EqualThreeWaySimdQuickHeap<T: ElemT, S: simd::SimdElem<T>> {
+pub struct EqualThreeWaySimdQuickHeap<T: ElemT, S: simd::SimdElem<T>, const MASK: bool = false> {
     /// A decreasing array of the pivots for all layers.
     /// buckets[i] >= pivots[i] >= buckets[i+1]
     /// Values equal to pivots[i] can be in layer i or i+1.
@@ -75,7 +78,9 @@ pub struct EqualThreeWaySimdQuickHeap<T: ElemT, S: simd::SimdElem<T>> {
 }
 
 /// Return a default instance with plenty (128) layers of empty buckets.
-impl<T: ElemT + Default, S: simd::SimdElem<T>> Default for EqualThreeWaySimdQuickHeap<T, S> {
+impl<T: ElemT + Default, S: simd::SimdElem<T>, const MASK: bool> Default
+    for EqualThreeWaySimdQuickHeap<T, S, MASK>
+{
     fn default() -> Self {
         Self {
             pivots: Vec::with_capacity(128),
@@ -92,8 +97,8 @@ impl<T: ElemT + Default, S: simd::SimdElem<T>> Default for EqualThreeWaySimdQuic
     }
 }
 
-impl<T: ElemConstraint + ElemT + Default + Debug, S: simd::SimdElem<T>>
-    EqualThreeWaySimdQuickHeap<T, S>
+impl<T: ElemConstraint + ElemT + Default + Debug, S: simd::SimdElem<T>, const MASK: bool>
+    EqualThreeWaySimdQuickHeap<T, S, MASK>
 {
     const N: usize = LOWEST_LAYER_SIZE;
 
@@ -128,7 +133,10 @@ impl<T: ElemConstraint + ElemT + Default + Debug, S: simd::SimdElem<T>>
             self.buckets[target_layer].equal
         };
 
-        if target_layer > 0 && target_equal && t < self.pivots[target_layer - 1] {
+        if target_layer > 0
+            && target_equal
+            && t.key::<MASK>() < self.pivots[target_layer - 1].key::<MASK>()
+        {
             // The equal layer only holds values equal to pivots[target_layer - 1].
             if target_layer < self.pivots.len() {
                 // Not the top layer: t == pivots[target_layer], so it may go one layer down.
@@ -141,7 +149,7 @@ impl<T: ElemConstraint + ElemT + Default + Debug, S: simd::SimdElem<T>>
                         data: vec![],
                     });
                 }
-                let new_pivot = self.pivots[target_layer - 1].dec();
+                let new_pivot = self.pivots[target_layer - 1].below_key::<MASK>();
                 self.pivots.push(new_pivot);
 
                 let new_layer = &mut self.buckets[self.pivots.len()];
@@ -276,13 +284,19 @@ impl<T: ElemConstraint + ElemT + Default + Debug, S: simd::SimdElem<T>>
 
         let n = cur_layer.len();
 
-        let (pivot, pivot_pos, equal) = pick_pivot::<T, 3>(cur_layer);
+        let (pivot, pivot_pos, equal) = pick_pivot::<T, 3, MASK>(cur_layer);
 
-        self.pivots.push(pivot);
+        self.pivots
+            .push(if equal { pivot.key::<MASK>() } else { pivot });
 
         if equal {
             // cur: > pivot, next: == pivot (equal layer), next_2: < pivot
-            VecPartitioning::<T, S>::partition_3way(cur_layer, next_layer, next_layer_2, pivot);
+            VecPartitioning::<T, S>::partition_3way::<MASK>(
+                cur_layer,
+                next_layer,
+                next_layer_2,
+                pivot,
+            );
 
             #[cfg(feature = "partition_stats")]
             stats::partition_stats::equal_bucket();
@@ -304,7 +318,7 @@ impl<T: ElemConstraint + ElemT + Default + Debug, S: simd::SimdElem<T>>
             // layer stays on top (push() opens a new layer below it when needed).
             // This also avoids `dec()` on T::MIN.
             if !next_layer_2.is_empty() {
-                self.pivots.push(pivot.dec());
+                self.pivots.push(pivot.below_key::<MASK>());
             }
             // `cur_layer` may be empty. That is fine, pop() skips empty layers.
         } else {

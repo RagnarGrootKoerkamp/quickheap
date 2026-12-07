@@ -221,8 +221,11 @@ impl<T: ElemConstraint + ElemT + workloads::Elem + Default, S: quickheap::simd::
     }
 }
 
-impl<T: ElemConstraint + ElemT + workloads::Elem + Default, S: quickheap::simd::SimdElem<T>> Heap<T>
-    for EqualThreeWaySimdQuickHeap<T, S>
+impl<
+    T: ElemConstraint + ElemT + workloads::Elem + Default,
+    S: quickheap::simd::SimdElem<T>,
+    const MASK: bool,
+> Heap<T> for EqualThreeWaySimdQuickHeap<T, S, MASK>
 {
     type CountedType = workloads::CountComparisons<T>;
     type CountedHeap = NoHeap;
