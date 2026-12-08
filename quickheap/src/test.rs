@@ -333,8 +333,60 @@ macro_rules! heap_tests {
     };
 }
 
+fn sort_small_desc_matches_std<T: GenElem, S: SimdElem<T>>() {
+    let check = |mut v: Vec<T>| {
+        let mut expected = v.clone();
+        expected.sort_unstable_by(|a, b| b.cmp(a));
+        S::sort_small_desc(&mut v);
+        assert_eq!(v, expected);
+    };
+
+    let mut rng = fastrand::Rng::with_seed(7);
+    let specials = [
+        T::gen_min(),
+        T::gen_min().wrapping_inc(),
+        T::gen_zero().wrapping_dec(),
+        T::gen_zero(),
+        T::gen_zero().wrapping_inc(),
+        T::gen_max().wrapping_dec(),
+        T::gen_max(),
+    ];
+
+    for len in (0..=crate::LOWEST_LAYER_SIZE).chain([17, 32]) {
+        // All-equal (including MIN/MAX), already decreasing, and strictly increasing.
+        for &val in &[T::gen_min(), T::gen_zero(), T::gen_max()] {
+            check(vec![val; len]);
+        }
+        let mut asc = Vec::with_capacity(len);
+        let mut cur = T::gen_min();
+        for _ in 0..len {
+            asc.push(cur);
+            cur = cur.wrapping_inc();
+        }
+        let mut desc = asc.clone();
+        desc.reverse();
+        check(asc);
+        check(desc);
+
+        // Random slices with frequent duplicates and boundary values (MIN, MAX, 0, -1).
+        for _ in 0..500 {
+            let v: Vec<T> = (0..len)
+                .map(|_| match rng.u8(..8) {
+                    0..=2 => specials[rng.usize(..specials.len())],
+                    _ => T::gen_random(),
+                })
+                .collect();
+            check(v);
+        }
+    }
+}
+
 macro_rules! all_tests {
     ($elem:ty, $simd:ty, $l:expr) => {
+        #[test]
+        fn sort_small_desc() {
+            sort_small_desc_matches_std::<$elem, $simd>();
+        }
         mod key_only {
             use super::*;
             heap_tests!($elem, SimdQuickHeap<$elem, $simd>, $l);
