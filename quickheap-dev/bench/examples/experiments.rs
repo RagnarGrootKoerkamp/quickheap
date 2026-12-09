@@ -963,47 +963,56 @@ fn competitors() {
         HeapConfig {
             family: HeapFamily::SimdQH,
             config_simd: ConfigSimdQH::empty(),
-            config_radix: ConfigRadixQH::empty(),
+            config_radix: ConfigMulti::empty(),
+            config_multi: ConfigMulti::empty(),
         },
         HeapConfig {
             family: HeapFamily::ScalarQH,
             config_simd: ConfigSimdQH::empty(),
-            config_radix: ConfigRadixQH::empty(),
+            config_radix: ConfigMulti::empty(),
+            config_multi: ConfigMulti::empty(),
         },
         HeapConfig {
             family: HeapFamily::OriginalQH,
             config_simd: ConfigSimdQH::empty(),
-            config_radix: ConfigRadixQH::empty(),
+            config_radix: ConfigMulti::empty(),
+            config_multi: ConfigMulti::empty(),
         },
         HeapConfig {
             family: HeapFamily::SequenceHeap,
             config_simd: ConfigSimdQH::empty(),
-            config_radix: ConfigRadixQH::empty(),
+            config_radix: ConfigMulti::empty(),
+            config_multi: ConfigMulti::empty(),
         },
         HeapConfig {
             family: HeapFamily::S3qHeap,
             config_simd: ConfigSimdQH::empty(),
-            config_radix: ConfigRadixQH::empty(),
+            config_radix: ConfigMulti::empty(),
+            config_multi: ConfigMulti::empty(),
         },
         HeapConfig {
             family: HeapFamily::RadixHeap,
             config_simd: ConfigSimdQH::empty(),
-            config_radix: ConfigRadixQH::empty(),
+            config_radix: ConfigMulti::empty(),
+            config_multi: ConfigMulti::empty(),
         },
         HeapConfig {
             family: HeapFamily::BinaryHeap,
             config_simd: ConfigSimdQH::empty(),
-            config_radix: ConfigRadixQH::empty(),
+            config_radix: ConfigMulti::empty(),
+            config_multi: ConfigMulti::empty(),
         },
         HeapConfig {
             family: HeapFamily::Orx8aryHeap,
             config_simd: ConfigSimdQH::empty(),
-            config_radix: ConfigRadixQH::empty(),
+            config_radix: ConfigMulti::empty(),
+            config_multi: ConfigMulti::empty(),
         },
         HeapConfig {
             family: HeapFamily::WeakHeap,
             config_simd: ConfigSimdQH::empty(),
-            config_radix: ConfigRadixQH::empty(),
+            config_radix: ConfigMulti::empty(),
+            config_multi: ConfigMulti::empty(),
         },
     ];
 
@@ -1012,7 +1021,7 @@ fn competitors() {
     let mut e = Experiment {
         name: "Competitors".to_string(),
         output_name: "competitors".to_string(),
-        ns: (10..=17).step_by(1).map(|i| (2usize).pow(i)).collect(),
+        ns: (10..=22).step_by(2).map(|i| (2usize).pow(i)).collect(),
         heaps: heap_config,
         workloads: vec![Work::MonotoneCS],
         types: vec![Type::I32, Type::I64],
@@ -1818,7 +1827,7 @@ fn sanitize_graph(s: String) -> String {
         .replace("<,", ">")
 }
 
-#[cfg(not(any(feature = "graphs", feature = "decrease_key")))]
+#[cfg(not(feature = "graph_features"))]
 fn run_config<T: Elem, S: SimdElem<T>, H: Heap<T>, W: Workload>(
     e: &mut Experiment,
     writer: &mut BufWriter<File>,
@@ -2648,6 +2657,7 @@ fn build_writer(name: &str) -> BufWriter<File> {
     BufWriter::with_capacity(1 << 15, file)
 }
 
+#[cfg(not(feature = "graph_features"))]
 fn run(e: &mut Experiment) {
     println!("Run experiment: {}", e.name);
 
