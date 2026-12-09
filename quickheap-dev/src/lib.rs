@@ -394,7 +394,6 @@ impl<
     }
 
     fn pull(&mut self, layer: usize) {
-        println!("pull");
         // Semantic: Pull elements into layer
 
         // If the bucket to pull from is also empty, recurse

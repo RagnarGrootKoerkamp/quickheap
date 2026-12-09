@@ -1,5 +1,5 @@
+use crate::ElemT;
 use crate::simd;
-use crate::{ElemT, Maskable};
 use std::marker::PhantomData;
 use std::ptr;
 

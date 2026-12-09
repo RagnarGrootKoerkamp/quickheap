@@ -421,7 +421,8 @@ impl Workload for MostlyPushDecreasing {
     fn setup<T: Elem, H: Heap<T>>(n: u64) -> impl FnOnce() -> H {
         let mut h = H::default();
         let mut rng = fastrand::Rng::new();
-        let mut values = std::iter::repeat_with(|| rng.u64(0..))
+        let stride = T::stride();
+        let mut values = std::iter::repeat_with(|| rng.u64(0..stride))
             .take(10 * n as usize)
             .collect::<Vec<_>>();
 

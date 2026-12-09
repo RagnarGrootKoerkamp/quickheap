@@ -1131,32 +1131,17 @@ fn equal_buckets() {
 
 #[cfg(feature = "rebalancing")]
 fn rebalancing() {
-    let heap_config = vec![
-        HeapConfig {
-            family: HeapFamily::SimdQH,
-            config_simd: ConfigSimdQH::empty(),
-            config_radix: ConfigMulti::empty(),
-            config_multi: ConfigMulti::empty(),
-        },
-        HeapConfig {
-            family: HeapFamily::RebalSimdQHPF,
-            config_simd: ConfigSimdQH::empty(),
-            config_radix: ConfigMulti::empty(),
-            config_multi: ConfigMulti::empty(),
-        },
-        HeapConfig {
-            family: HeapFamily::RebalSimdQHRR,
-            config_simd: ConfigSimdQH::empty(),
-            config_radix: ConfigMulti::empty(),
-            config_multi: ConfigMulti::empty(),
-        },
-        /* HeapConfig {
+    let mut heap_config = vec![];
+
+    #[cfg(feature = "stats")]
+    {
+        heap_config.push(HeapConfig {
             family: HeapFamily::ConfigSimdQH,
             config_simd: ConfigSimdQH {
                 bucket: Buckets::Vec,
                 pivot: MedianOf3,
                 multi_pivot: EqualMedianOf2,
-                rebal: Rebalancing::ExponentialUpperBound,
+                rebal: Rebalancing::NoRebal,
                 n: 16,
                 sort: true,
                 equal: false,
@@ -1165,15 +1150,50 @@ fn rebalancing() {
             },
             config_radix: ConfigMulti::empty(),
             config_multi: ConfigMulti::empty(),
-        },*/
-    ];
+        });
+    }
 
-    // NoRebalancing,
-    // PivotForgetting<3, 2048>,
-    // ExponentialUpperBoundRebalancing,
-    // RandomizedRebalancing<128>,
+    #[cfg(not(feature = "stats"))]
+    {
+        heap_config.push(HeapConfig {
+            family: HeapFamily::SimdQH,
+            config_simd: ConfigSimdQH::empty(),
+            config_radix: ConfigMulti::empty(),
+            config_multi: ConfigMulti::empty(),
+        });
+    }
 
-    let metrics;
+    heap_config.push(HeapConfig {
+        family: HeapFamily::RebalSimdQHPF,
+        config_simd: ConfigSimdQH::empty(),
+        config_radix: ConfigMulti::empty(),
+        config_multi: ConfigMulti::empty(),
+    });
+    heap_config.push(HeapConfig {
+        family: HeapFamily::RebalSimdQHRR,
+        config_simd: ConfigSimdQH::empty(),
+        config_radix: ConfigMulti::empty(),
+        config_multi: ConfigMulti::empty(),
+    });
+
+    heap_config.push(HeapConfig {
+        family: HeapFamily::ConfigSimdQH,
+        config_simd: ConfigSimdQH {
+            bucket: Buckets::Vec,
+            pivot: MedianOf3,
+            multi_pivot: EqualMedianOf2,
+            rebal: Rebalancing::ExponentialUpperBound,
+            n: 16,
+            sort: true,
+            equal: false,
+            p: 2,
+            multi_thresh: 0,
+        },
+        config_radix: ConfigMulti::empty(),
+        config_multi: ConfigMulti::empty(),
+    });
+
+    let mut metrics;
     #[cfg(not(feature = "stats"))]
     {
         let nano_timer = AnyMeasurement::F64(Box::new(NanoTimer::new()));
@@ -1181,10 +1201,17 @@ fn rebalancing() {
         metrics = vec![nano_timer, memory_measure];
     }
 
+    #[cfg(feature = "perf")]
+    {
+        let perf = AnyMeasurement::String(Box::new(MeasurePerfStats::new()));
+        metrics.push(perf);
+    }
+
     #[cfg(feature = "stats")]
     {
         let layer_measure = AnyMeasurement::Usize(Box::new(MeasureLayerStats::new()));
-        metrics = vec![layer_measure];
+        let partition_measure = AnyMeasurement::String(Box::new(MeasurePartitionStats::new()));
+        metrics = vec![layer_measure, partition_measure];
     }
 
     let mut e = Experiment {
@@ -1192,7 +1219,7 @@ fn rebalancing() {
         output_name: "rebalancing".to_string(),
         ns: (10..=24).step_by(2).map(|i| (2usize).pow(i)).collect(),
         heaps: heap_config,
-        workloads: vec![Work::MonotoneCS, Work::MostlyPushDecreasing],
+        workloads: vec![Work::MostlyPushDecreasing, Work::MonotoneCS],
         types: vec![Type::I64],
         metrics,
     };
@@ -2162,15 +2189,15 @@ macro_rules! dispatch_config_simdqh {
                     $simd,
                     ConfigurableSimdQuickHeap<
                         $t,
-                        Vec<$t>,
-                        FlatPartitioning<$simd>,
+                        ListBlockBucket<$t, 240, 256>,
+                        BlockedPartitioning<$simd, 240, 256>,
                         $simd,
                         MedianOfM<3>,
                         EqualMultiMedianOfM<2>,
                         ExponentialUpperBoundRebalancing,
                         16,
-                        0,
-                        0,
+                        240,
+                        256,
                         true,
                         false,
                         2,
@@ -2384,21 +2411,10 @@ macro_rules! dispatch_heap {
                     run_config::<$t, $simd, EqualThreeWaySimdQuickHeap<$t, $simd>, $w>($e, $writer);
                 }
                 HeapFamily::RebalSimdQHRR => {
-                    run_config::<$t, $simd, RebalSimdQuickHeap<$t, $simd, VecRandomizedRebalancing<32>>, $w>($e, $writer);
-                    run_config::<$t, $simd, RebalSimdQuickHeap<$t, $simd, VecRandomizedRebalancing<64>>, $w>($e, $writer);
-                    run_config::<$t, $simd, RebalSimdQuickHeap<$t, $simd, VecRandomizedRebalancing<128>>, $w>($e, $writer);
                     run_config::<$t, $simd, RebalSimdQuickHeap<$t, $simd, VecRandomizedRebalancing<256>>, $w>($e, $writer);
-                    run_config::<$t, $simd, RebalSimdQuickHeap<$t, $simd, VecRandomizedRebalancing<512>>, $w>($e, $writer);
                 }
                 HeapFamily::RebalSimdQHPF => {
                     run_config::<$t, $simd, RebalSimdQuickHeap<$t, $simd, VecPivotForgetting<2, 128>>, $w>($e, $writer);
-                    run_config::<$t, $simd, RebalSimdQuickHeap<$t, $simd, VecPivotForgetting<2, 256>>, $w>($e, $writer);
-                    run_config::<$t, $simd, RebalSimdQuickHeap<$t, $simd, VecPivotForgetting<2, 512>>, $w>($e, $writer);
-                    run_config::<$t, $simd, RebalSimdQuickHeap<$t, $simd, VecPivotForgetting<2, 1024>>, $w>($e, $writer);
-                    run_config::<$t, $simd, RebalSimdQuickHeap<$t, $simd, VecPivotForgetting<3, 128>>, $w>($e, $writer);
-                    run_config::<$t, $simd, RebalSimdQuickHeap<$t, $simd, VecPivotForgetting<3, 256>>, $w>($e, $writer);
-                    run_config::<$t, $simd, RebalSimdQuickHeap<$t, $simd, VecPivotForgetting<3, 512>>, $w>($e, $writer);
-                    run_config::<$t, $simd, RebalSimdQuickHeap<$t, $simd, VecPivotForgetting<3, 1024>>, $w>($e, $writer);
                 }
                 HeapFamily::LazySimdQH => {
                     run_config::<$t, $simd, LazySimdQuickHeap<$t, $simd>, $w>($e, $writer);
