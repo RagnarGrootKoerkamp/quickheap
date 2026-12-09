@@ -5,7 +5,7 @@ use quickheap::ElemT;
 
 use crate::{
     ConfigurableSimdQuickHeap, ElemConstraint, EqualSimdQuickHeap, EqualThreeWaySimdQuickHeap,
-    LazySimdQuickHeap, RebalSimdQuickHeap, SimdElem,
+    LazySimdQuickHeap, RebalSimdQuickHeap, SimdElem, SmallSortSimdQuickHeap,
     buckets::{
         block_partitioning::{BlockedPartitioning, FlatPartitioning},
         list_block_bucket::ListBlockBucket,
@@ -162,9 +162,11 @@ where
         // let mut q = RebalSimdQuickHeap::<T, S, VecPivotForgetting<2, 1024>>::default();
         // let mut q = LazySimdQuickHeap::<T, S>::default();
 
-        /* let mut q = EqualThreeWaySimdQuickHeap::<T, S>::default(); */
+        // let mut q = EqualThreeWaySimdQuickHeap::<T, S>::default();
 
-        let mut q = <ConfigurableSimdQuickHeap<
+        let mut q = SmallSortSimdQuickHeap::<T, S>::default();
+
+        /* let mut q = <ConfigurableSimdQuickHeap<
             T,
             Vec<T>,
             // VecBucket<T>,
@@ -186,7 +188,7 @@ where
             false,
             2,
             0,
-        >>::default();
+        >>::default(); */
 
         for _ in 0..n {
             let t = g.get();
@@ -213,7 +215,7 @@ where
 {
     let g = &mut G::new();
     for n in [10, 100, 1000, 10000, 100000, 1024] {
-        let mut q1 = <ConfigurableSimdQuickHeap<
+        /* let mut q1 = <ConfigurableSimdQuickHeap<
             T,
             // Vec<T>,
             // VecBucket<T>,
@@ -235,7 +237,9 @@ where
             false,
             2,
             0,
-        >>::default();
+        >>::default(); */
+
+        let mut q1 = SmallSortSimdQuickHeap::<T, S>::default();
 
         // let mut q1 = MultiSimdQuickHeap::<T, S, 4, 1024>::default();
         // let mut q1 = RadixSimdQuickHeap::<T, S, 2>::default();

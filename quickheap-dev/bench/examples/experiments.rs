@@ -44,6 +44,7 @@ use quickheap_dev::EqualThreeWaySimdQuickHeap;
 use quickheap_dev::LazySimdQuickHeap;
 use quickheap_dev::MultiSimdQuickHeap;
 use quickheap_dev::RadixSimdQuickHeap;
+use quickheap_dev::SmallSortSimdQuickHeap;
 
 use quickheap::pivots;
 
@@ -527,6 +528,7 @@ pub enum HeapFamily {
     RebalSimdQHPF,
     RebalSimdQHRR,
     LazySimdQH,
+    SmallSortQH,
 
     // Competitors
     ScalarQH,
@@ -800,6 +802,45 @@ fn lazy_qh() {
         workloads: vec![Work::MonotoneCS],
         types: vec![Type::I64],
         metrics: vec![nano_timer],
+    };
+
+    run(&mut e);
+}
+
+#[cfg(feature = "small_sort_qh")]
+fn small_sort_qh() {
+    let heap_config = vec![
+        HeapConfig {
+            family: HeapFamily::SimdQH,
+            config_simd: ConfigSimdQH::empty(),
+            config_radix: ConfigMulti::empty(),
+            config_multi: ConfigMulti::empty(),
+        },
+        HeapConfig {
+            family: HeapFamily::SmallSortQH,
+            config_simd: ConfigSimdQH::empty(),
+            config_radix: ConfigMulti::empty(),
+            config_multi: ConfigMulti::empty(),
+        },
+    ];
+
+    let nano_timer = AnyMeasurement::F64(Box::new(NanoTimer::new()));
+    let mut metrics = vec![nano_timer];
+
+    #[cfg(feature = "perf")]
+    {
+        let perf_measure = AnyMeasurement::String(Box::new(MeasurePerfStats::new()));
+        metrics.push(perf_measure);
+    }
+
+    let mut e = Experiment {
+        name: "SmallSortQuickHeap".to_string(),
+        output_name: "small_sort_qh".to_string(),
+        ns: (10..=24).step_by(2).map(|i| (2usize).pow(i)).collect(),
+        heaps: heap_config,
+        workloads: vec![Work::MonotoneCS],
+        types: vec![Type::I64, Type::I32],
+        metrics,
     };
 
     run(&mut e);
@@ -1718,6 +1759,7 @@ fn sanitize(s: String) -> String {
         .replace(" ", "")
         .replace("input/", "")
         .replace("_graph.gr", "")
+        .replace("sort_network_quickheap::", "")
         .replace("sequence_heap::", "")
         .replace("lazy_quickheap::", "")
         .replace("three_way_quickheap::", "")
@@ -2419,6 +2461,9 @@ macro_rules! dispatch_heap {
                 HeapFamily::LazySimdQH => {
                     run_config::<$t, $simd, LazySimdQuickHeap<$t, $simd>, $w>($e, $writer);
                 }
+                HeapFamily::SmallSortQH => {
+                    run_config::<$t, $simd, SmallSortSimdQuickHeap<$t, $simd>, $w>($e, $writer);
+                }
 
 
                 HeapFamily::ScalarQH => {
@@ -2547,6 +2592,9 @@ fn main() {
 
     #[cfg(feature = "lazy_qh")]
     lazy_qh();
+
+    #[cfg(feature = "small_sort_qh")]
+    small_sort_qh();
 
     #[cfg(feature = "buckets")]
     buckets();

@@ -5,7 +5,7 @@ use quickheap::{ElemT, KvSimdQuickHeap, pivots::VecPivotStrategy};
 use quickheap_dev::rebal_quickheap::VecRebalancingStrategy;
 use quickheap_dev::{
     ElemConstraint, EqualSimdQuickHeap, EqualThreeWaySimdQuickHeap, LazySimdQuickHeap,
-    MultiSimdQuickHeap, RadixSimdQuickHeap, RebalSimdQuickHeap,
+    MultiSimdQuickHeap, RadixSimdQuickHeap, RebalSimdQuickHeap, SmallSortSimdQuickHeap,
 };
 
 use crate::{Heap, KvHeap, impls::NoHeap, workloads};
@@ -249,6 +249,29 @@ impl<
 
 impl<T: ElemConstraint + ElemT + workloads::Elem + Default, S: quickheap::simd::SimdElem<T>> Heap<T>
     for LazySimdQuickHeap<T, S>
+{
+    type CountedType = workloads::CountComparisons<T>;
+    type CountedHeap = NoHeap;
+
+    fn default() -> Self {
+        Default::default()
+    }
+
+    fn push(&mut self, t: T) {
+        self.push(t);
+    }
+
+    fn pop(&mut self) -> Option<T> {
+        self.pop()
+    }
+
+    fn capacity(&self) -> usize {
+        self.capacity()
+    }
+}
+
+impl<T: ElemConstraint + ElemT + workloads::Elem + Default, S: quickheap::simd::SimdElem<T>> Heap<T>
+    for SmallSortSimdQuickHeap<T, S>
 {
     type CountedType = workloads::CountComparisons<T>;
     type CountedHeap = NoHeap;

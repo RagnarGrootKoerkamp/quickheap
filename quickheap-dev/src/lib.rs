@@ -29,6 +29,9 @@ pub use multi_quickheap::MultiSimdQuickHeap;
 pub mod rebal_quickheap;
 pub use rebal_quickheap::RebalSimdQuickHeap;
 
+pub mod sort_network_quickheap;
+pub use sort_network_quickheap::SmallSortSimdQuickHeap;
+
 pub mod lazy_quickheap;
 pub use lazy_quickheap::LazySimdQuickHeap;
 
