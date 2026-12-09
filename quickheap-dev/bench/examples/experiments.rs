@@ -1219,6 +1219,7 @@ fn rebalancing() {
         config_radix: ConfigMulti::empty(),
         config_multi: ConfigMulti::empty(),
     });
+
     heap_config.push(HeapConfig {
         family: HeapFamily::RebalSimdQHRR,
         config_simd: ConfigSimdQH::empty(),

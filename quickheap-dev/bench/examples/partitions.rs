@@ -276,8 +276,25 @@ fn main() {
         suff += "_avx";
     }
 
+    let mut machine: String = "".to_string();
+    #[cfg(feature = "hellman")]
+    {
+        machine = "hellman/".to_string();
+    }
+
+    #[cfg(feature = "iverson")]
+    {
+        machine = "iverson/".to_string();
+    }
+
+    #[cfg(feature = "floyd")]
+    {
+        machine = "floyd/".to_string();
+    }
+
     let path = String::from(env!("CARGO_MANIFEST_DIR"))
         + "/evals/data/experiments/partitions"
+        + &machine
         + &suff
         + ".csv";
     let file = File::create(path).unwrap();

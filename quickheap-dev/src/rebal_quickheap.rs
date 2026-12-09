@@ -184,6 +184,9 @@ impl<
 
     #[inline(never)]
     fn partition(&mut self) {
+        #[cfg(feature = "partition_stats")]
+        stats::partition_stats::partition(self.buckets[layer].len());
+
         let total_layers = self.pivots.len() + 1;
 
         // Reserve space for an additional L layers when needed.
@@ -219,6 +222,9 @@ impl<
 
         // If all elements ended up in the current layer
         if next_layer.is_empty() {
+            #[cfg(feature = "partition_stats")]
+            stats::partition_stats::redo_layer();
+
             self.pivots.pop();
         }
 
@@ -227,6 +233,9 @@ impl<
         // undo and try again.
         if cur_layer.is_empty() {
             std::mem::swap(cur_layer, next_layer);
+
+            #[cfg(feature = "partition_stats")]
+            stats::partition_stats::redo_layer();
 
             self.pivots.pop();
         }

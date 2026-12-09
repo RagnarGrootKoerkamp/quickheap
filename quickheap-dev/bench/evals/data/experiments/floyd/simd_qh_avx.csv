@@ -1,0 +1,7 @@
+elem_type,simd_backend,n,workload,heap,nano_seconds
+i64,Avx2,1024,MonotoneConstantSize,"SimdQuickHeap",43.99
+i64,Avx2,4096,MonotoneConstantSize,"SimdQuickHeap",45.68
+i64,Avx2,16384,MonotoneConstantSize,"SimdQuickHeap",49.24
+i64,Avx2,65536,MonotoneConstantSize,"SimdQuickHeap",51.82
+i64,Avx2,262144,MonotoneConstantSize,"SimdQuickHeap",50.47
+i64,Avx2,1048576,MonotoneConstantSize,"SimdQuickHeap",53.32
