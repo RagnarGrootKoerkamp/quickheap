@@ -274,7 +274,7 @@ impl<const P: usize, const M: usize> MultiPivotStrategy<P> for GeoMultiMedianOfM
 pub struct EqualMultiMedianOfM<const M: usize>;
 impl<const P: usize, const M: usize> MultiPivotStrategy<P> for EqualMultiMedianOfM<M> {
     const NUM_PIVOTS: usize = P - 1;
-    const NUM_SAMPLES: usize = M * (P - 1);
+    const NUM_SAMPLES: usize = P * (M + 1) - 1;
 
     fn pick_bucket<
         T: Elem + ElemConstraint,
@@ -304,7 +304,7 @@ impl<const P: usize, const M: usize> MultiPivotStrategy<P> for EqualMultiMedianO
         pivot_samples[0..num_samples].sort_unstable_by_key(|&p| std::cmp::Reverse(p.0));
 
         for i in 0..(P - 1) {
-            let piv = pivot_samples[M * i];
+            let piv = pivot_samples[M + i * (M + 1)];
             pivots[i] = piv.0;
             pivot_pos[i] = piv.1;
         }

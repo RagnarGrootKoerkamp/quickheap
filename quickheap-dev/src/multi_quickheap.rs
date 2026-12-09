@@ -194,7 +194,7 @@ impl<
         let n = layers[0].len();
 
         // Sample pivots using the pivot strategy
-        let (pivots, pivot_pos) = EqualMultiMedianOfM::<2>::pick(&layers[0]);
+        let (pivots, pivot_pos) = EqualMultiMedianOfM::<1>::pick(&layers[0]);
 
         // Clear the next layers
         for i in 1..B {
