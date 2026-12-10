@@ -1,7 +1,10 @@
 use std::cmp::Reverse;
 use std::ops::Sub;
 
-use quickheap::ElemT;
+use quickheap::{
+    ElemT, SimdQuickHeap,
+    pivots::{BranchlessMedianOf3, BranchlessMedianOf7},
+};
 
 use crate::{
     ConfigurableSimdQuickHeap, ElemConstraint, EqualSimdQuickHeap, EqualThreeWaySimdQuickHeap,
@@ -164,7 +167,8 @@ where
 
         // let mut q = EqualThreeWaySimdQuickHeap::<T, S>::default();
 
-        let mut q = SmallSortSimdQuickHeap::<T, S>::default();
+        // let mut q = SmallSortSimdQuickHeap::<T, S>::default();
+        let mut q = SimdQuickHeap::<T, S, BranchlessMedianOf7>::default();
 
         /* let mut q = <ConfigurableSimdQuickHeap<
             T,
@@ -239,7 +243,8 @@ where
             0,
         >>::default(); */
 
-        let mut q1 = SmallSortSimdQuickHeap::<T, S>::default();
+        // let mut q1 = SmallSortSimdQuickHeap::<T, S>::default();
+        let mut q1 = SimdQuickHeap::<T, S, BranchlessMedianOf7>::default();
 
         // let mut q1 = MultiSimdQuickHeap::<T, S, 4, 1024>::default();
         // let mut q1 = RadixSimdQuickHeap::<T, S, 2>::default();

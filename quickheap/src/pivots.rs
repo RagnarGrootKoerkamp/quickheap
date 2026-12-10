@@ -21,6 +21,82 @@ impl<T: Copy + Ord, const M: usize> VecPivotStrategy<T> for MedianOfM<M> {
     }
 }
 
+pub struct BranchlessMedianOf3;
+impl<T: Copy + Ord> VecPivotStrategy<T> for BranchlessMedianOf3 {
+    #[inline(always)]
+    fn pick(layer: &[T]) -> (T, usize) {
+        let n = layer.len();
+        let mut rng = fastrand::Rng::new();
+        let p = [rng.usize(..n), rng.usize(..n), rng.usize(..n)];
+        let v = [layer[p[0]], layer[p[1]], layer[p[2]]];
+
+        let ab = v[0] <= v[1];
+        let bc = v[1] <= v[2];
+        let ac = v[0] <= v[2];
+
+        // If ab == bc, v[1] lies between the other two.
+        // Otherwise v[1] is an extreme, and ac decides between v[0] and v[2]:
+        //   ab == ac -> v[2], else v[0].
+        let mid = (ab == bc) as usize;
+        let idx = mid + (1 - mid) * 2 * ((ab == ac) as usize);
+
+        (v[idx], p[idx])
+    }
+}
+
+pub struct BranchlessMedianOf7;
+impl<T: Copy + Ord> VecPivotStrategy<T> for BranchlessMedianOf7 {
+    #[inline(always)]
+    fn pick(layer: &[T]) -> (T, usize) {
+        let n = layer.len();
+        let mut rng = fastrand::Rng::new();
+
+        let positions = [
+            rng.usize(..n),
+            rng.usize(..n),
+            rng.usize(..n),
+            rng.usize(..n),
+            rng.usize(..n),
+            rng.usize(..n),
+            rng.usize(..n),
+        ];
+        let mut samples = [
+            (layer[positions[0]], positions[0]),
+            (layer[positions[1]], positions[1]),
+            (layer[positions[2]], positions[2]),
+            (layer[positions[3]], positions[3]),
+            (layer[positions[4]], positions[4]),
+            (layer[positions[5]], positions[5]),
+            (layer[positions[6]], positions[6]),
+        ];
+
+        // Hardcoded comparator list
+        for (i, j) in [
+            (0, 5),
+            (0, 3),
+            (1, 6),
+            (2, 4),
+            (0, 1),
+            (3, 5),
+            (2, 6),
+            (2, 3),
+            (3, 6),
+            (4, 5),
+            (1, 4),
+            (1, 3),
+            (3, 4),
+        ] {
+            let a = samples[i];
+            let b = samples[i];
+
+            samples[i] = a.min(b);
+            samples[j] = a.max(b);
+        }
+
+        samples[3]
+    }
+}
+
 pub struct LayerSizeDependentPivot;
 
 impl LayerSizeDependentPivot {
@@ -57,8 +133,8 @@ impl<T: Copy + Ord> VecPivotStrategy<T> for LayerSizeDependentPivot {
     #[inline(always)]
     fn pick(layer: &[T]) -> (T, usize) {
         match Self::sample_size(layer.len()) {
-            3 => MedianOfM::<3>::pick(layer),
-            7 => MedianOfM::<7>::pick(layer),
+            3 => BranchlessMedianOf3::pick(layer),
+            7 => BranchlessMedianOf7::pick(layer),
             s => Self::pick_large(layer, s),
         }
     }

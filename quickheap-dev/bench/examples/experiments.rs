@@ -20,7 +20,7 @@ use bench::scalar_quickheap::{self, Search};
 use bench::{original_quickheap, radix_heap, s3q, sequence_heap};
 
 use quickheap::SimdElem;
-use quickheap::pivots::LayerSizeDependentPivot;
+use quickheap::pivots::{BranchlessMedianOf3, LayerSizeDependentPivot};
 use quickheap_dev::rebal_quickheap::{
     RebalSimdQuickHeap, VecPivotForgetting, VecRandomizedRebalancing,
 };
@@ -2528,9 +2528,13 @@ macro_rules! dispatch_heap {
                 HeapFamily::SimdQH => {
                     run_config::<$t, $simd, SimdQuickHeap<$t, $simd>, $w>($e, $writer);
                     #[cfg(feature = "pivots")]
-                    run_config::<$t, $simd, SimdQuickHeap<$t, $simd, LayerSizeDependentPivot>, $w>($e, $writer);
+                    run_config::<$t, $simd, SimdQuickHeap<$t, $simd, BranchlessMedianOf3>, $w>($e, $writer);
                     #[cfg(feature = "pivots")]
                     run_config::<$t, $simd, SimdQuickHeap<$t, $simd, quickheap::pivots::MedianOfM<7>>, $w>($e, $writer);
+                    #[cfg(feature = "pivots")]
+                    run_config::<$t, $simd, SimdQuickHeap<$t, $simd, quickheap::pivots::BranchlessMedianOf7>, $w>($e, $writer);
+                    #[cfg(feature = "pivots")]
+                    run_config::<$t, $simd, SimdQuickHeap<$t, $simd, LayerSizeDependentPivot>, $w>($e, $writer);
                 }
                 HeapFamily::ConfigSimdQH => {
                     dispatch_config_simdqh!($e, $t, $w, $simd, h.config_simd, $writer)
