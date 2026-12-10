@@ -185,7 +185,7 @@ impl<
     #[inline(never)]
     fn partition(&mut self) {
         #[cfg(feature = "partition_stats")]
-        stats::partition_stats::partition(self.buckets[layer].len());
+        stats::partition_stats::partition(self.buckets[self.pivots.len()].len());
 
         let total_layers = self.pivots.len() + 1;
 

@@ -19,6 +19,10 @@ impl<'g, HeapT: Heap<u64>> DijkstraQuery<'g, HeapT> {
         }
     }
 
+    pub fn get_heap(self) -> HeapT {
+        self.heap
+    }
+
     /// Return (#push, #pop)
     pub fn run_all(&mut self, s: usize) -> (usize, usize) {
         let mut push_count = 0;

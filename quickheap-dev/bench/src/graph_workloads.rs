@@ -6,7 +6,7 @@ use crate::prim::PrimMST;
 use crate::{Heap, KvHeap};
 
 pub trait GraphWorkload {
-    fn setup<H: Heap<u64>>(graph: &Graph<u32>) -> impl FnOnce() -> (usize, usize);
+    fn setup<H: Heap<u64>>(graph: &Graph<u32>) -> impl FnOnce() -> (H, usize, usize);
 }
 
 pub trait KvGraphWorkload {
@@ -20,9 +20,12 @@ pub struct DijkstraWorkload;
 pub struct PrimWorkload;
 
 impl GraphWorkload for DijkstraWorkload {
-    fn setup<H: Heap<u64>>(graph: &Graph<u32>) -> impl FnOnce() -> (usize, usize) {
+    fn setup<H: Heap<u64>>(graph: &Graph<u32>) -> impl FnOnce() -> (H, usize, usize) {
         let mut dijkstra = DijkstraQuery::<H>::new(graph);
-        move || dijkstra.run_all(0)
+        move || {
+            let (push, pop) = dijkstra.run_all(0);
+            (black_box(dijkstra.get_heap()), push, pop)
+        }
     }
 }
 
@@ -37,8 +40,11 @@ impl KvGraphWorkload for DijkstraWorkload {
 }
 
 impl GraphWorkload for PrimWorkload {
-    fn setup<H: Heap<u64>>(graph: &Graph<u32>) -> impl FnOnce() -> (usize, usize) {
+    fn setup<H: Heap<u64>>(graph: &Graph<u32>) -> impl FnOnce() -> (H, usize, usize) {
         let mut prim = PrimMST::<H>::new(graph);
-        move || prim.compute_mst_from_vertex(0)
+        move || {
+            let (push, pop) = prim.compute_mst_from_vertex(0);
+            (black_box(prim.get_heap()), push, pop)
+        }
     }
 }

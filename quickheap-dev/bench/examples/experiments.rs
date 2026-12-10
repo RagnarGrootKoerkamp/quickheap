@@ -14,12 +14,10 @@ use std::{
 
 use bench::impls;
 
+use bench::scalar_quickheap::{self, Search};
+
 #[cfg(feature = "ffi")]
-use bench::{
-    original_quickheap, radix_heap, s3q,
-    scalar_quickheap::{self, Search},
-    sequence_heap,
-};
+use bench::{original_quickheap, radix_heap, s3q, sequence_heap};
 
 use quickheap::SimdElem;
 use quickheap::pivots::LayerSizeDependentPivot;
@@ -519,6 +517,8 @@ pub enum HeapFamily {
     SimdQH,
     // Dev SimdQH
     ConfigSimdQH,
+    // Baseline Scalar
+    ScalarQHFast,
 
     // Pure SimdQH variants
     RadixSimdQH,
@@ -753,12 +753,20 @@ fn scalar_qh() {
 
 #[cfg(feature = "simd_qh")]
 fn simd_qh() {
-    let heap_config = vec![HeapConfig {
-        family: HeapFamily::SimdQH,
-        config_simd: ConfigSimdQH::empty(),
-        config_radix: ConfigMulti::empty(),
-        config_multi: ConfigMulti::empty(),
-    }];
+    let heap_config = vec![
+        HeapConfig {
+            family: HeapFamily::SimdQH,
+            config_simd: ConfigSimdQH::empty(),
+            config_radix: ConfigMulti::empty(),
+            config_multi: ConfigMulti::empty(),
+        },
+        HeapConfig {
+            family: HeapFamily::ScalarQHFast,
+            config_simd: ConfigSimdQH::empty(),
+            config_radix: ConfigMulti::empty(),
+            config_multi: ConfigMulti::empty(),
+        },
+    ];
 
     let nano_timer = AnyMeasurement::F64(Box::new(NanoTimer::new()));
 
@@ -960,19 +968,19 @@ fn buckets() {
 #[cfg(feature = "competitors")]
 fn competitors() {
     let heap_config = vec![
-        HeapConfig {
+        /* HeapConfig {
             family: HeapFamily::SimdQH,
             config_simd: ConfigSimdQH::empty(),
             config_radix: ConfigMulti::empty(),
             config_multi: ConfigMulti::empty(),
-        },
+        }, */
         HeapConfig {
             family: HeapFamily::ScalarQH,
             config_simd: ConfigSimdQH::empty(),
             config_radix: ConfigMulti::empty(),
             config_multi: ConfigMulti::empty(),
         },
-        HeapConfig {
+        /* HeapConfig {
             family: HeapFamily::OriginalQH,
             config_simd: ConfigSimdQH::empty(),
             config_radix: ConfigMulti::empty(),
@@ -1013,10 +1021,18 @@ fn competitors() {
             config_simd: ConfigSimdQH::empty(),
             config_radix: ConfigMulti::empty(),
             config_multi: ConfigMulti::empty(),
-        },
+        },*/
     ];
 
     let nano_timer = AnyMeasurement::F64(Box::new(NanoTimer::new()));
+
+    let mut metrics = vec![nano_timer];
+
+    #[cfg(feature = "perf")]
+    {
+        let perf_measure = AnyMeasurement::String(Box::new(MeasurePerfStats::new()));
+        metrics.push(perf_measure);
+    }
 
     let mut e = Experiment {
         name: "Competitors".to_string(),
@@ -1025,7 +1041,7 @@ fn competitors() {
         heaps: heap_config,
         workloads: vec![Work::MonotoneCS],
         types: vec![Type::I32, Type::I64],
-        metrics: vec![nano_timer],
+        metrics,
     };
 
     run(&mut e);
@@ -1533,30 +1549,65 @@ fn run_graph<S: SimdElem<u64>, H: Heap<u64>>(
         let f = DijkstraWorkload::setup::<H>(graph);
         f();
 
+        let mut perf_measure = MeasurePerfStats::new();
+        let mut nano_timer = NanoTimer::new();
+
+        perf_measure.reset();
+        nano_timer.reset();
+
         println!("Run Dijkstra");
-        let mut all_nanos = vec![];
+        let mut total_push_cnt = 0;
+        let mut total_pop_cnt = 0;
         for _ in 0..REPEATS {
             let f = DijkstraWorkload::setup::<H>(graph);
 
+            perf_measure.start();
+            nano_timer.start();
+
             let start = std::time::Instant::now();
-            let (push_count, pop_count) = f();
+            let (h, push_count, pop_count) = f();
+            total_push_cnt += push_count;
+            total_pop_cnt += pop_count;
+
             let nanos = start.elapsed().as_nanos() as f64;
 
-            all_nanos.push((2f64 * nanos) / (push_count + pop_count) as f64);
-        }
-        all_nanos.sort_by(|a, b| a.partial_cmp(b).unwrap());
-        let median = all_nanos[all_nanos.len() / 2];
+            let stats = HeapStats {
+                capacity: h.capacity(),
+            };
 
-        let line = format!(
-            "{},DijkstraWorkload,\"{}\",{},{:.1}\n",
-            type_name::<S>(),
-            type_name::<H>(),
-            instance,
-            median
-        );
-        writer
-            .write_all(sanitize_graph(sanitize(line)).as_bytes())
-            .unwrap();
+            perf_measure.stop(&stats);
+            nano_timer.stop(&stats);
+        }
+
+        // Generate the result line for this config
+        let mut result: String = String::new();
+        result.push_str(std::any::type_name::<S>());
+        result.push_str(",");
+        result.push_str("DijkstraWorkload,");
+        result.push_str("\"");
+        result.push_str(&sanitize_heap(sanitize(
+            std::any::type_name::<H>().to_owned(),
+        )));
+        result.push_str("\",");
+        result.push_str(instance);
+
+        let ops = (total_push_cnt + total_pop_cnt) / (2 * REPEATS);
+
+        nano_timer.norm_by_ops(ops);
+        let s = format!("{:.2}", nano_timer.get());
+        result.push_str(",");
+        result.push_str(&s);
+        nano_timer.reset();
+
+        perf_measure.norm_by_ops(ops);
+        let s = perf_measure.get();
+        result.push_str(",");
+        result.push_str(&s);
+        perf_measure.reset();
+
+        result.push_str("\n");
+
+        writer.write_all(sanitize(result).as_bytes()).unwrap();
         writer.flush().unwrap();
 
         if !H::MONOTONE {
@@ -1564,27 +1615,56 @@ fn run_graph<S: SimdElem<u64>, H: Heap<u64>>(
             let f = PrimWorkload::setup::<H>(graph);
             f();
 
-            let mut all_nanos = vec![];
+            let mut total_push_cnt = 0;
+            let mut total_pop_cnt = 0;
             for _ in 0..REPEATS {
                 let f = PrimWorkload::setup::<H>(graph);
 
-                let start = std::time::Instant::now();
-                let (push_count, pop_count) = f();
-                let nanos = start.elapsed().as_nanos() as f64;
+                perf_measure.start();
+                nano_timer.start();
 
-                all_nanos.push((2f64 * nanos) / (push_count + pop_count) as f64);
+                let (h, push_count, pop_count) = f();
+
+                let stats = HeapStats {
+                    capacity: h.capacity(),
+                };
+
+                perf_measure.stop(&stats);
+                nano_timer.stop(&stats);
+
+                total_push_cnt += push_count;
+                total_pop_cnt += pop_count;
             }
-            all_nanos.sort_by(|a, b| a.partial_cmp(b).unwrap());
-            let median = all_nanos[all_nanos.len() / 2];
 
-            let line = format!(
-                "{},PrimWorkload,\"{}\",{},{:.1}\n",
-                type_name::<S>(),
-                type_name::<H>(),
-                instance,
-                median
-            );
-            writer.write_all(sanitize(line).as_bytes()).unwrap();
+            // Generate the result line for this config
+            let mut result: String = String::new();
+            result.push_str(std::any::type_name::<S>());
+            result.push_str(",");
+            result.push_str("PrimWorkload,");
+            result.push_str("\"");
+            result.push_str(&sanitize_heap(sanitize(
+                std::any::type_name::<H>().to_owned(),
+            )));
+            result.push_str("\",");
+            result.push_str(instance);
+
+            let ops = (total_push_cnt + total_pop_cnt) / (2 * REPEATS);
+
+            nano_timer.norm_by_ops(ops);
+            let s = format!("{:.2}", nano_timer.get());
+            result.push_str(",");
+            result.push_str(&s);
+            nano_timer.reset();
+
+            perf_measure.norm_by_ops(ops);
+            let s = perf_measure.get();
+            result.push_str(",");
+            result.push_str(&s);
+            perf_measure.reset();
+
+            result.push_str("\n");
+
+            writer.write_all(sanitize(result).as_bytes()).unwrap();
             writer.flush().unwrap();
         }
     }
@@ -1646,7 +1726,7 @@ fn graphs() {
     let graphs = read_graphs_u32();
 
     let mut writer;
-    let top_line = "simd_backend,workload,heap,instance,nano_seconds\n";
+    let top_line = "simd_backend,workload,heap,instance,nano_seconds,cache_misses_l2,ipc,branches,branch_misses\n";
 
     #[cfg(target_feature = "avx512f")]
     type PlaceholderSimd = simd::Avx2;
@@ -1677,6 +1757,11 @@ fn graphs() {
     run_graph::<
         PlaceholderSimd,
         scalar_quickheap::ScalarQuickHeap<u64, 3, false, { Search::LinearScan }>,
+    >(&graphs, &mut writer);
+
+    run_graph::<
+        PlaceholderSimd,
+        scalar_quickheap::ScalarQuickHeap<u64, 3, false, { Search::Hybrid }, true>,
     >(&graphs, &mut writer);
 
     run_graph::<PlaceholderSimd, original_quickheap::OriginalQuickHeapU64>(&graphs, &mut writer);
@@ -2475,10 +2560,14 @@ macro_rules! dispatch_heap {
                     run_config::<$t, $simd, SmallSortSimdQuickHeap<$t, $simd>, $w>($e, $writer);
                 }
 
-
                 HeapFamily::ScalarQH => {
                     #[cfg(feature = "ffi")]
                     run_config::<$t, $simd, scalar_quickheap::ScalarQuickHeap<$t, 3, false, { Search::LinearScan }>, $w>($e, $writer);
+                    #[cfg(feature = "ffi")]
+                    run_config::<$t, $simd, scalar_quickheap::ScalarQuickHeap<$t, 3, false, { Search::Hybrid }, true>, $w>($e, $writer);
+                }
+                HeapFamily::ScalarQHFast => {
+                    run_config::<$t, $simd, scalar_quickheap::ScalarQuickHeap<$t, 3, false, { Search::Hybrid }, true>, $w>($e, $writer);
                 }
                 HeapFamily::OriginalQH => {
                     if TypeId::of::<$t>() == TypeId::of::<i32>() {

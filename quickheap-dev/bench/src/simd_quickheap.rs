@@ -86,6 +86,33 @@ impl<T: ElemT + workloads::Elem + Default, S: quickheap::simd::SimdElem<T>, P: V
     }
 }
 
+impl<T: ElemT + workloads::Elem + Default, S: quickheap::simd::SimdElem<T>> Heap<T>
+    for quickheap::KvSimdQuickHeap<T, S>
+{
+    type CountedType = workloads::CountComparisons<T>;
+    type CountedHeap = NoHeap;
+
+    fn default() -> Self {
+        Default::default()
+    }
+
+    fn push(&mut self, t: T) {
+        self.push(t, t)
+    }
+
+    fn pop(&mut self) -> Option<T> {
+        if let Some((k, _)) = self.pop() {
+            Some(k)
+        } else {
+            None
+        }
+    }
+
+    fn capacity(&self) -> usize {
+        self.capacity()
+    }
+}
+
 /// Flat-vector development heap, with the bucket and partitioner selected automatically.
 pub type DevSimdQuickHeap<
     T,

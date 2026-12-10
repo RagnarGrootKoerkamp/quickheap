@@ -19,6 +19,10 @@ impl<'g, HeapT: Heap<u64>> PrimMST<'g, HeapT> {
         }
     }
 
+    pub fn get_heap(self) -> HeapT {
+        self.heap
+    }
+
     /// Return (#push, #pop)
     pub fn compute_mst_from_vertex(&mut self, v: usize) -> (usize, usize) {
         let mut push_count = 0;
