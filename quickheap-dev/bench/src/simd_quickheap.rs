@@ -191,10 +191,12 @@ impl<
         self.decrease_key(old_key, new_key, val);
     }
 
-    fn capacity(&self) -> usize {
-        let sum = 0;
+    fn set_max_val(&mut self, val: usize) {
+        self.set_max_val(val);
+    }
 
-        sum
+    fn capacity(&self) -> usize {
+        self.capacity()
     }
 }
 

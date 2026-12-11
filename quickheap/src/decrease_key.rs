@@ -16,6 +16,8 @@ where
     T: ElemT + Debug,
     S: SimdElem<T>,
 {
+    fn set_max_val(&mut self, val: usize);
+
     fn decrease_key(&mut self, heap: &mut KvCore<T, S>, old_key: T, new_key: T, val: T);
     fn before_pop(&mut self, heap: &mut KvCore<T, S>);
     fn after_pop(&mut self, _key: T, _val: T) {}
@@ -24,6 +26,8 @@ where
 
     fn layer_remove(&mut self);
     fn layer_push(&mut self);
+
+    fn capacity(&self) -> usize;
 }
 
 #[derive(Default)]
@@ -38,6 +42,8 @@ where
         unreachable!("decrease_key is not supported by NoDecreaseKey");
     }
 
+    fn set_max_val(&mut self, _: usize) {}
+
     fn before_pop(&mut self, _: &mut KvCore<T, S>) {}
 
     fn before_partition(&mut self, _: &mut KvCore<T, S>) {}
@@ -47,6 +53,10 @@ where
     fn layer_push(&mut self) {}
 
     fn after_partition(&mut self, _: usize, _: T, _: T, _: usize) {}
+
+    fn capacity(&self) -> usize {
+        0
+    }
 }
 
 /// Strategy that reinserts new decreased keys and tracks the already popped values, s.t. no value is popped twice
@@ -64,6 +74,8 @@ where
         // Just push the new key and val again
         heap.insert_elem(new_key, val);
     }
+
+    fn set_max_val(&mut self, _: usize) {}
 
     fn before_pop(&mut self, heap: &mut KvCore<T, S>) {
         while let Some((_, val)) = heap.peek(self) {
@@ -83,6 +95,60 @@ where
     fn layer_remove(&mut self) {}
     fn layer_push(&mut self) {}
     fn after_partition(&mut self, _: usize, _: T, _: T, _: usize) {}
+
+    fn capacity(&self) -> usize {
+        self.popped_vals.capacity()
+    }
+}
+
+/// Strategy that reinserts new decreased keys and tracks the already popped values, s.t. no value is popped twice
+#[derive(Default)]
+pub struct SimpleDKVec {
+    popped_vals: Vec<bool>,
+}
+
+impl<T, S> DecreaseKeyStrategy<T, S> for SimpleDKVec
+where
+    T: Hash + ElemT + Debug + Default,
+    S: SimdElem<T>,
+{
+    fn decrease_key(&mut self, heap: &mut KvCore<T, S>, _: T, new_key: T, val: T) {
+        // Just push the new key and val again
+        heap.insert_elem(new_key, val);
+    }
+
+    fn set_max_val(&mut self, val: usize) {
+        self.popped_vals = vec![false; val];
+    }
+
+    fn before_pop(&mut self, heap: &mut KvCore<T, S>) {
+        while let Some((_, val)) = heap.peek(self) {
+            if !self.popped_vals[val
+                .to_usize()
+                .expect("Value type must be usable as index for vec.")]
+            {
+                break;
+            }
+
+            heap.remove_smallest_elem();
+        }
+    }
+
+    fn after_pop(&mut self, _: T, val: T) {
+        self.popped_vals[val
+            .to_usize()
+            .expect("Value type must be usable as index for vec.")] = true;
+    }
+
+    fn before_partition(&mut self, _: &mut KvCore<T, S>) {}
+
+    fn layer_remove(&mut self) {}
+    fn layer_push(&mut self) {}
+    fn after_partition(&mut self, _: usize, _: T, _: T, _: usize) {}
+
+    fn capacity(&self) -> usize {
+        self.popped_vals.capacity()
+    }
 }
 
 /// Strategy that inserts deletion tokens and cleans up partitions by sorting
@@ -119,6 +185,8 @@ where
         self.deleted_keys[target_layer].push(old_key);
         self.deleted_vals[target_layer].push(val);
     }
+
+    fn set_max_val(&mut self, _: usize) {}
 
     fn before_pop(&mut self, heap: &mut KvCore<T, S>) {
         // Clean up lowest buffer if it contains a deletion token
@@ -183,6 +251,12 @@ where
             pivot_val,
             pivot_pos,
         );
+    }
+
+    fn capacity(&self) -> usize {
+        let key_cap: usize = self.deleted_keys.iter().map(|b| b.capacity()).sum();
+        let val_cap: usize = self.deleted_vals.iter().map(|b| b.capacity()).sum();
+        key_cap + val_cap
     }
 }
 
@@ -278,6 +352,8 @@ where
         self.deleted_vals[target_layer].push(val);
     }
 
+    fn set_max_val(&mut self, _: usize) {}
+
     fn before_pop(&mut self, heap: &mut KvCore<T, S>) {
         // Clean up lowest buffer if it contains a deletion token
         if self.deleted_keys[heap.pivots.len()].len() > 0 {
@@ -307,6 +383,12 @@ where
     fn layer_push(&mut self) {
         self.deleted_keys.push(vec![]);
         self.deleted_vals.push(vec![]);
+    }
+
+    fn capacity(&self) -> usize {
+        let key_cap: usize = self.deleted_keys.iter().map(|b| b.capacity()).sum();
+        let val_cap: usize = self.deleted_vals.iter().map(|b| b.capacity()).sum();
+        key_cap + val_cap
     }
 
     fn after_partition(&mut self, idx: usize, pivot: T, pivot_val: T, pivot_pos: usize) {
@@ -424,6 +506,14 @@ where
 
         self.deleted_keys[target_layer].push(old_key);
         self.deleted_vals[target_layer].push(val);
+    }
+
+    fn set_max_val(&mut self, _: usize) {}
+
+    fn capacity(&self) -> usize {
+        let key_cap: usize = self.deleted_keys.iter().map(|b| b.capacity()).sum();
+        let val_cap: usize = self.deleted_vals.iter().map(|b| b.capacity()).sum();
+        key_cap + val_cap
     }
 
     fn before_pop(&mut self, heap: &mut KvCore<T, S>) {

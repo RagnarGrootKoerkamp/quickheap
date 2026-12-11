@@ -2,7 +2,7 @@ use std::hint::black_box;
 
 use crate::dijkstra::{DijkstraQuery, KvDijkstraQuery};
 use crate::graph::Graph;
-use crate::prim::PrimMST;
+use crate::prim::{KvPrimMST, PrimMST};
 use crate::{Heap, KvHeap};
 
 pub trait GraphWorkload {
@@ -10,7 +10,7 @@ pub trait GraphWorkload {
 }
 
 pub trait KvGraphWorkload {
-    fn setup_kv<H: KvHeap<u64>>(graph: &Graph<u64>) -> impl FnOnce() -> (H, usize, usize);
+    fn setup_kv<H: KvHeap<u32>>(graph: &Graph<u32>) -> impl FnOnce() -> (H, usize, usize);
 }
 
 // One-to-all dijkstra query from a random starting vertex
@@ -30,7 +30,7 @@ impl GraphWorkload for DijkstraWorkload {
 }
 
 impl KvGraphWorkload for DijkstraWorkload {
-    fn setup_kv<H: KvHeap<u64>>(graph: &Graph<u64>) -> impl FnOnce() -> (H, usize, usize) {
+    fn setup_kv<H: KvHeap<u32>>(graph: &Graph<u32>) -> impl FnOnce() -> (H, usize, usize) {
         let mut dijkstra = KvDijkstraQuery::<H>::new(graph);
         move || {
             let (push, pop) = dijkstra.run_all(0);
@@ -42,6 +42,16 @@ impl KvGraphWorkload for DijkstraWorkload {
 impl GraphWorkload for PrimWorkload {
     fn setup<H: Heap<u64>>(graph: &Graph<u32>) -> impl FnOnce() -> (H, usize, usize) {
         let mut prim = PrimMST::<H>::new(graph);
+        move || {
+            let (push, pop) = prim.compute_mst_from_vertex(0);
+            (black_box(prim.get_heap()), push, pop)
+        }
+    }
+}
+
+impl KvGraphWorkload for PrimWorkload {
+    fn setup_kv<H: KvHeap<u32>>(graph: &Graph<u32>) -> impl FnOnce() -> (H, usize, usize) {
+        let mut prim = KvPrimMST::<H>::new(graph);
         move || {
             let (push, pop) = prim.compute_mst_from_vertex(0);
             (black_box(prim.get_heap()), push, pop)

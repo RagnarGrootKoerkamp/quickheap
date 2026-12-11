@@ -52,17 +52,20 @@ impl<'g, HeapT: Heap<u64>> DijkstraQuery<'g, HeapT> {
     }
 }
 
-pub struct KvDijkstraQuery<'g, HeapT: KvHeap<u64>> {
+pub struct KvDijkstraQuery<'g, HeapT: KvHeap<u32>> {
     heap: HeapT,
-    graph: &'g Graph<u64>,
-    distances: Vec<u64>,
+    graph: &'g Graph<u32>,
+    distances: Vec<u32>,
 }
 
-impl<'g, HeapT: KvHeap<u64>> KvDijkstraQuery<'g, HeapT> {
-    pub fn new(graph: &'g Graph<u64>) -> Self {
+impl<'g, HeapT: KvHeap<u32>> KvDijkstraQuery<'g, HeapT> {
+    pub fn new(graph: &'g Graph<u32>) -> Self {
+        let mut heap = HeapT::default();
+        heap.set_max_val(graph.num_vertices());
+
         Self {
-            heap: HeapT::default(),
-            distances: vec![u64::MAX; graph.num_vertices()],
+            heap,
+            distances: vec![u32::MAX; graph.num_vertices()],
             graph,
         }
     }
@@ -72,10 +75,11 @@ impl<'g, HeapT: KvHeap<u64>> KvDijkstraQuery<'g, HeapT> {
     }
 
     /// Return (#push, #pop)
-    pub fn run_all(&mut self, s: u64) -> (usize, usize) {
+    pub fn run_all(&mut self, s: u32) -> (usize, usize) {
         let mut push_count = 0;
         let mut pop_count = 0;
         self.heap = HeapT::default();
+        self.heap.set_max_val(self.graph.num_vertices());
         self.distances[s as usize] = 0;
 
         push_count += 1;
@@ -90,10 +94,10 @@ impl<'g, HeapT: KvHeap<u64>> KvDijkstraQuery<'g, HeapT> {
             {
                 let to_dist = dist_to_v + weight;
 
-                if self.distances[to] == u64::MAX {
+                if self.distances[to] == u32::MAX {
                     self.distances[to] = to_dist;
                     self.heap
-                        .push(to_dist, to.to_u64().expect("Conversion to u64 failed."));
+                        .push(to_dist, to.to_u32().expect("Conversion to u32 failed."));
                     push_count += 1;
                     continue;
                 }
@@ -106,7 +110,7 @@ impl<'g, HeapT: KvHeap<u64>> KvDijkstraQuery<'g, HeapT> {
                     self.heap.decrease_key(
                         old_dist,
                         to_dist,
-                        to.to_u64().expect("Conversion to u64 failed."),
+                        to.to_u32().expect("Conversion to u32 failed."),
                     );
                 }
             }

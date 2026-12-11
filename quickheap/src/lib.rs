@@ -387,9 +387,16 @@ impl<T: ElemT + Debug + Default, S: simd::SimdElem<T>, DK: Default + DecreaseKey
         }
     }
 
+    pub fn set_max_val(&mut self, val: usize) {
+        self.decrease_key.set_max_val(val);
+    }
+
     /// Return the total capacity over all buckets.
     pub fn capacity(&self) -> usize {
-        self.core.capacity()
+        let core_cap = self.core.capacity();
+        let dk_cap = self.decrease_key.capacity();
+
+        core_cap + dk_cap
     }
 
     /// Return the number of elements currently in the heap.

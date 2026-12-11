@@ -91,6 +91,12 @@ fn main() {
         RandomConstantSizeManyEqual,
     >(); */
 
+    /*
+    run_variant_with_workload::<
+        T,
+        ScalarQuickHeap<T, 3, false, { Search::Hybrid }, true>,
+        MonotoneConstantSize,
+    >(); */
     run_variant_with_workload::<T, SimdQuickHeap<T, Simd>, MonotoneConstantSize>();
     // run_variant_with_workload::<T, LazySimdQuickHeap<T, Simd>, MonotoneConstantSize>();
 }

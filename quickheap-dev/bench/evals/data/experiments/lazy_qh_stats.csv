@@ -1,0 +1,17 @@
+elem_type,simd_backend,n,workload,heap,median_layers
+i64,Avx512,1024,MonotoneConstantSize,"ConfigurableSimdQuickHeap<Vec,FlatPartitioning,MedianOfM<3>,EqualMultiMedianOfM<2>,NoRebalancing,16,0,0,true,false,2,0>",5
+i64,Avx512,4096,MonotoneConstantSize,"ConfigurableSimdQuickHeap<Vec,FlatPartitioning,MedianOfM<3>,EqualMultiMedianOfM<2>,NoRebalancing,16,0,0,true,false,2,0>",6
+i64,Avx512,16384,MonotoneConstantSize,"ConfigurableSimdQuickHeap<Vec,FlatPartitioning,MedianOfM<3>,EqualMultiMedianOfM<2>,NoRebalancing,16,0,0,true,false,2,0>",8
+i64,Avx512,65536,MonotoneConstantSize,"ConfigurableSimdQuickHeap<Vec,FlatPartitioning,MedianOfM<3>,EqualMultiMedianOfM<2>,NoRebalancing,16,0,0,true,false,2,0>",9
+i64,Avx512,262144,MonotoneConstantSize,"ConfigurableSimdQuickHeap<Vec,FlatPartitioning,MedianOfM<3>,EqualMultiMedianOfM<2>,NoRebalancing,16,0,0,true,false,2,0>",10
+i64,Avx512,1048576,MonotoneConstantSize,"ConfigurableSimdQuickHeap<Vec,FlatPartitioning,MedianOfM<3>,EqualMultiMedianOfM<2>,NoRebalancing,16,0,0,true,false,2,0>",11
+i64,Avx512,4194304,MonotoneConstantSize,"ConfigurableSimdQuickHeap<Vec,FlatPartitioning,MedianOfM<3>,EqualMultiMedianOfM<2>,NoRebalancing,16,0,0,true,false,2,0>",12
+i64,Avx512,16777216,MonotoneConstantSize,"ConfigurableSimdQuickHeap<Vec,FlatPartitioning,MedianOfM<3>,EqualMultiMedianOfM<2>,NoRebalancing,16,0,0,true,false,2,0>",14
+i64,Avx512,1024,MonotoneConstantSize,"LazySimdQuickHeap",5
+i64,Avx512,4096,MonotoneConstantSize,"LazySimdQuickHeap",6
+i64,Avx512,16384,MonotoneConstantSize,"LazySimdQuickHeap",7
+i64,Avx512,65536,MonotoneConstantSize,"LazySimdQuickHeap",9
+i64,Avx512,262144,MonotoneConstantSize,"LazySimdQuickHeap",10
+i64,Avx512,1048576,MonotoneConstantSize,"LazySimdQuickHeap",11
+i64,Avx512,4194304,MonotoneConstantSize,"LazySimdQuickHeap",12
+i64,Avx512,16777216,MonotoneConstantSize,"LazySimdQuickHeap",14

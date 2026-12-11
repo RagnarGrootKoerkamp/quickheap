@@ -34,7 +34,9 @@ use quickheap_dev::stats::partition_stats;
 use quickheap::simd;
 use quickheap::{
     KvSimdQuickHeap, SimdQuickHeap,
-    decrease_key::{DelTokenCountingBloom, DelTokenHash, DelTokenSort, SimpleDK},
+    decrease_key::{
+        DelTokenCountingBloom, DelTokenHash, DelTokenSort, NoDecreaseKey, SimpleDK, SimpleDKVec,
+    },
 };
 use quickheap_dev::ConfigurableSimdQuickHeap;
 use quickheap_dev::EqualSimdQuickHeap;
@@ -70,7 +72,7 @@ use bench::{
     graph_workloads::{DijkstraWorkload, GraphWorkload, PrimWorkload},
 };
 
-#[cfg(feature = "decrease_key")]
+#[cfg(any(feature = "decrease_key", feature = "kv_qh"))]
 use bench::{KvHeap, graph_workloads::KvGraphWorkload};
 
 use bench::{
@@ -785,22 +787,56 @@ fn simd_qh() {
 
 #[cfg(feature = "lazy_qh")]
 fn lazy_qh() {
-    let heap_config = vec![
-        HeapConfig {
+    let mut heap_config = vec![];
+    #[cfg(feature = "stats")]
+    {
+        heap_config.push(HeapConfig {
+            family: HeapFamily::ConfigSimdQH,
+            config_simd: ConfigSimdQH {
+                bucket: Buckets::Vec,
+                pivot: MedianOf3,
+                multi_pivot: EqualMedianOf2,
+                rebal: Rebalancing::NoRebal,
+                n: 16,
+                sort: true,
+                equal: false,
+                p: 2,
+                multi_thresh: 0,
+            },
+            config_radix: ConfigMulti::empty(),
+            config_multi: ConfigMulti::empty(),
+        })
+    }
+
+    #[cfg(not(feature = "stats"))]
+    {
+        heap_config.push(HeapConfig {
             family: HeapFamily::SimdQH,
             config_simd: ConfigSimdQH::empty(),
             config_radix: ConfigMulti::empty(),
             config_multi: ConfigMulti::empty(),
-        },
-        HeapConfig {
-            family: HeapFamily::LazySimdQH,
-            config_simd: ConfigSimdQH::empty(),
-            config_radix: ConfigMulti::empty(),
-            config_multi: ConfigMulti::empty(),
-        },
-    ];
+        })
+    }
 
-    let nano_timer = AnyMeasurement::F64(Box::new(NanoTimer::new()));
+    let mut metrics;
+    #[cfg(feature = "stats")]
+    {
+        let layer_measurement = AnyMeasurement::Usize(Box::new(MeasureLayerStats::new()));
+        metrics = vec![layer_measurement];
+    }
+
+    heap_config.push(HeapConfig {
+        family: HeapFamily::LazySimdQH,
+        config_simd: ConfigSimdQH::empty(),
+        config_radix: ConfigMulti::empty(),
+        config_multi: ConfigMulti::empty(),
+    });
+
+    #[cfg(not(feature = "stats"))]
+    {
+        let nano_timer = AnyMeasurement::F64(Box::new(NanoTimer::new()));
+        metrics = vec![nano_timer];
+    }
 
     let mut e = Experiment {
         name: "LazySimdQuickHeap".to_string(),
@@ -809,7 +845,7 @@ fn lazy_qh() {
         heaps: heap_config,
         workloads: vec![Work::MonotoneCS],
         types: vec![Type::I64],
-        metrics: vec![nano_timer],
+        metrics,
     };
 
     run(&mut e);
@@ -1154,44 +1190,47 @@ fn equal_buckets() {
         return;
     }
 
-    println!("Read graphs.");
-    let graphs = read_graphs_u32();
-
-    let mut writer;
-    let top_line = "simd_backend,workload,heap,instance,nano_seconds\n";
-    #[cfg(target_feature = "avx512f")]
+    #[cfg(feature = "graph_features")]
     {
-        writer = build_writer("equal_buckets_graphs_avx");
-        writer.write_all(top_line.as_bytes()).unwrap();
-        writer.flush().expect("Flush the writer");
+        println!("Read graphs.");
+        let graphs = read_graphs_u32();
 
-        run_graph::<simd::Avx2, SimdQuickHeap<u64, simd::Avx2>>(&graphs, &mut writer);
-        // run_graph::<simd::Avx2, EqualSimdQuickHeap<u64, simd::Avx2>>(&graphs, &mut writer);
-        run_graph::<simd::Avx2, EqualThreeWaySimdQuickHeap<u64, simd::Avx2, true>>(
-            &graphs,
-            &mut writer,
-        );
+        let mut writer;
+        let top_line = "simd_backend,workload,heap,instance,nano_seconds\n";
+        #[cfg(target_feature = "avx512f")]
+        {
+            writer = build_writer("equal_buckets_graphs_avx");
+            writer.write_all(top_line.as_bytes()).unwrap();
+            writer.flush().expect("Flush the writer");
 
-        run_graph::<simd::Avx512, SimdQuickHeap<u64, simd::Avx512>>(&graphs, &mut writer);
-        // run_graph::<simd::Avx512, EqualSimdQuickHeap<u64, simd::Avx512>>(&graphs, &mut writer);
-        run_graph::<simd::Avx512, EqualThreeWaySimdQuickHeap<u64, simd::Avx512, true>>(
-            &graphs,
-            &mut writer,
-        );
-    }
+            run_graph::<simd::Avx2, SimdQuickHeap<u64, simd::Avx2>>(&graphs, &mut writer);
+            // run_graph::<simd::Avx2, EqualSimdQuickHeap<u64, simd::Avx2>>(&graphs, &mut writer);
+            run_graph::<simd::Avx2, EqualThreeWaySimdQuickHeap<u64, simd::Avx2, true>>(
+                &graphs,
+                &mut writer,
+            );
 
-    #[cfg(target_arch = "aarch64")]
-    {
-        writer = build_writer("equal_buckets_graphs_neon");
-        writer.write_all(top_line.as_bytes()).unwrap();
-        writer.flush().expect("Flush the writer");
+            run_graph::<simd::Avx512, SimdQuickHeap<u64, simd::Avx512>>(&graphs, &mut writer);
+            // run_graph::<simd::Avx512, EqualSimdQuickHeap<u64, simd::Avx512>>(&graphs, &mut writer);
+            run_graph::<simd::Avx512, EqualThreeWaySimdQuickHeap<u64, simd::Avx512, true>>(
+                &graphs,
+                &mut writer,
+            );
+        }
 
-        run_graph::<simd::Neon, SimdQuickHeap<u64, simd::Neon>>(&graphs, &mut writer);
-        // run_graph::<simd::Neon, EqualSimdQuickHeap<u64, simd::Neon>>(&graphs, &mut writer);
-        run_graph::<simd::Neon, EqualThreeWaySimdQuickHeap<u64, simd::Neon, true>>(
-            &graphs,
-            &mut writer,
-        );
+        #[cfg(target_arch = "aarch64")]
+        {
+            writer = build_writer("equal_buckets_graphs_neon");
+            writer.write_all(top_line.as_bytes()).unwrap();
+            writer.flush().expect("Flush the writer");
+
+            run_graph::<simd::Neon, SimdQuickHeap<u64, simd::Neon>>(&graphs, &mut writer);
+            // run_graph::<simd::Neon, EqualSimdQuickHeap<u64, simd::Neon>>(&graphs, &mut writer);
+            run_graph::<simd::Neon, EqualThreeWaySimdQuickHeap<u64, simd::Neon, true>>(
+                &graphs,
+                &mut writer,
+            );
+        }
     }
 }
 
@@ -1549,9 +1588,11 @@ fn run_graph<S: SimdElem<u64>, H: Heap<u64>>(
         let f = DijkstraWorkload::setup::<H>(graph);
         f();
 
+        #[cfg(feature = "perf")]
         let mut perf_measure = MeasurePerfStats::new();
         let mut nano_timer = NanoTimer::new();
 
+        #[cfg(feature = "perf")]
         perf_measure.reset();
         nano_timer.reset();
 
@@ -1561,7 +1602,9 @@ fn run_graph<S: SimdElem<u64>, H: Heap<u64>>(
         for _ in 0..REPEATS {
             let f = DijkstraWorkload::setup::<H>(graph);
 
+            #[cfg(feature = "perf")]
             perf_measure.start();
+
             nano_timer.start();
 
             let start = std::time::Instant::now();
@@ -1575,7 +1618,9 @@ fn run_graph<S: SimdElem<u64>, H: Heap<u64>>(
                 capacity: h.capacity(),
             };
 
+            #[cfg(feature = "perf")]
             perf_measure.stop(&stats);
+
             nano_timer.stop(&stats);
         }
 
@@ -1599,16 +1644,24 @@ fn run_graph<S: SimdElem<u64>, H: Heap<u64>>(
         result.push_str(&s);
         nano_timer.reset();
 
-        perf_measure.norm_by_ops(ops);
-        let s = perf_measure.get();
-        result.push_str(",");
-        result.push_str(&s);
-        perf_measure.reset();
+        #[cfg(feature = "perf")]
+        {
+            perf_measure.norm_by_ops(ops);
+            let s = perf_measure.get();
+            result.push_str(",");
+            result.push_str(&s);
+            perf_measure.reset();
+        }
 
         result.push_str("\n");
 
         writer.write_all(sanitize(result).as_bytes()).unwrap();
         writer.flush().unwrap();
+
+        #[cfg(feature = "kv_graph")]
+        {
+            return;
+        }
 
         if !H::MONOTONE {
             println!("Run Prim");
@@ -1620,6 +1673,7 @@ fn run_graph<S: SimdElem<u64>, H: Heap<u64>>(
             for _ in 0..REPEATS {
                 let f = PrimWorkload::setup::<H>(graph);
 
+                #[cfg(feature = "perf")]
                 perf_measure.start();
                 nano_timer.start();
 
@@ -1629,6 +1683,7 @@ fn run_graph<S: SimdElem<u64>, H: Heap<u64>>(
                     capacity: h.capacity(),
                 };
 
+                #[cfg(feature = "perf")]
                 perf_measure.stop(&stats);
                 nano_timer.stop(&stats);
 
@@ -1656,11 +1711,14 @@ fn run_graph<S: SimdElem<u64>, H: Heap<u64>>(
             result.push_str(&s);
             nano_timer.reset();
 
-            perf_measure.norm_by_ops(ops);
-            let s = perf_measure.get();
-            result.push_str(",");
-            result.push_str(&s);
-            perf_measure.reset();
+            #[cfg(feature = "perf")]
+            {
+                perf_measure.norm_by_ops(ops);
+                let s = perf_measure.get();
+                result.push_str(",");
+                result.push_str(&s);
+                perf_measure.reset();
+            }
 
             result.push_str("\n");
 
@@ -1670,47 +1728,87 @@ fn run_graph<S: SimdElem<u64>, H: Heap<u64>>(
     }
 }
 
-#[cfg(feature = "decrease_key")]
-fn run_kv_graph<S: SimdElem<u64>, H: KvHeap<u64>>(
-    graphs: &Vec<(String, Graph<u64>)>,
+#[cfg(any(feature = "decrease_key", feature = "kv_qh"))]
+fn run_kv_graph<S: SimdElem<u32>, H: KvHeap<u32>, W: KvGraphWorkload>(
+    graphs: &Vec<(String, Graph<u32>)>,
     writer: &mut BufWriter<File>,
 ) {
-    println!("Run heap {}", sanitize(type_name::<H>().to_owned()));
+    println!(
+        "Run heap {} on workload {}",
+        sanitize(type_name::<H>().to_owned()),
+        sanitize(type_name::<W>().to_owned())
+    );
+
+    #[cfg(feature = "perf")]
+    let mut perf_measure = MeasurePerfStats::new();
 
     for (instance, graph) in graphs {
         println!("Run instance {}", instance);
 
         // Run once to warm up caches
-        let f = DijkstraWorkload::setup_kv::<H>(graph);
+        let f = W::setup_kv::<H>(graph);
         f();
 
         let mut all_nanos = vec![];
         let mut all_mem = vec![];
-        for _ in 0..REPEATS {
-            let f = DijkstraWorkload::setup_kv::<H>(graph);
 
+        #[cfg(feature = "perf")]
+        perf_measure.reset();
+
+        let mut total_push_cnt = 0;
+        let mut total_pop_cnt = 0;
+
+        let vertices = graph.num_vertices();
+
+        for _ in 0..REPEATS {
+            let f = W::setup_kv::<H>(graph);
+
+            #[cfg(feature = "perf")]
+            perf_measure.start();
             let start = std::time::Instant::now();
             let (h, push_count, pop_count) = f();
             let nanos = start.elapsed().as_nanos() as f64;
-            let memory = h.capacity();
+
+            total_push_cnt += push_count;
+            total_pop_cnt += pop_count;
+
+            let capacity = h.capacity();
+            let stats = HeapStats { capacity };
+
+            #[cfg(feature = "perf")]
+            perf_measure.stop(&stats);
 
             all_nanos.push((2f64 * nanos) / (push_count + pop_count) as f64);
-            all_mem.push((2f64 * memory as f64) / (push_count + pop_count) as f64);
+            all_mem.push(capacity as f64 / vertices as f64);
         }
+
+        #[cfg(feature = "perf")]
+        perf_measure.norm_by_ops((total_push_cnt + total_pop_cnt) / (2 * REPEATS));
+
         all_nanos.sort_by(|a, b| a.partial_cmp(b).unwrap());
         all_mem.sort_by(|a, b| a.partial_cmp(b).unwrap());
 
         let median_time = all_nanos[all_nanos.len() / 2];
         let median_mem = all_mem[all_mem.len() / 2];
 
-        let line = format!(
-            "{},{},{},{:.1},{:.2}\n",
+        let mut line = format!(
+            "{},{},{},{},{:.1},{:.2}",
             type_name::<S>(),
+            type_name::<W>(),
             type_name::<H>(),
             instance,
             median_time,
             median_mem
         );
+
+        #[cfg(feature = "perf")]
+        {
+            line += ",";
+            line += &perf_measure.get();
+        }
+
+        line += "\n";
+
         writer
             .write_all(sanitize_graph(sanitize(line)).as_bytes())
             .unwrap();
@@ -1740,6 +1838,9 @@ fn graphs() {
         writer.write_all(top_line.as_bytes()).unwrap();
 
         writer.flush().expect("Flush the writer");
+
+        run_graph::<simd::Avx2, KvSimdQuickHeap<u64, simd::Avx2>>(&graphs, &mut writer);
+        run_graph::<simd::Avx2, KvSimdQuickHeap<u64, simd::Avx512>>(&graphs, &mut writer);
 
         run_graph::<simd::Avx2, SimdQuickHeap<u64, simd::Avx2>>(&graphs, &mut writer);
         run_graph::<simd::Avx512, SimdQuickHeap<u64, simd::Avx512>>(&graphs, &mut writer);
@@ -1779,51 +1880,77 @@ fn decrease_key() {
     println!("Run experiemnt decrease_key.");
 
     println!("Read graphs.");
-    let graphs = read_graphs_u64();
+    let graphs = read_graphs_u32();
 
     let mut writer;
-    let top_line = "simd_backend,heap,instance,nano_seconds,bytes_per_elem\n";
+    let mut top_line =
+        "simd_backend,workload,heap,instance,nano_seconds,bytes_per_elem".to_string();
+
+    #[cfg(feature = "perf")]
+    {
+        top_line += ",cache_misses_l2,ipc,branches,branch_misses";
+    }
+
+    top_line += "\n";
+
     #[cfg(target_feature = "avx512f")]
     {
+        use bench::graph_workloads::DijkstraWorkload;
+
         writer = build_writer("decrease_key_avx");
         writer.write_all(top_line.as_bytes()).unwrap();
 
         writer.flush().expect("Flush the writer");
 
         // Run all the competitors
-        run_kv_graph::<simd::Avx2, KvSimdQuickHeap<u64, simd::Avx2, SimpleDK<u64>>>(
+        run_kv_graph::<simd::Avx2, KvSimdQuickHeap<u32, simd::Avx2, SimpleDK<u32>>, DijkstraWorkload>(
             &graphs,
             &mut writer,
         );
-        run_kv_graph::<simd::Avx2, KvSimdQuickHeap<u64, simd::Avx2, DelTokenSort<u64, simd::Avx2>>>(
-            &graphs,
-            &mut writer,
-        );
-        run_kv_graph::<simd::Avx2, KvSimdQuickHeap<u64, simd::Avx2, DelTokenHash<u64, simd::Avx2>>>(
-            &graphs,
-            &mut writer,
-        );
-
-        run_kv_graph::<simd::Avx512, KvSimdQuickHeap<u64, simd::Avx512, SimpleDK<u64>>>(
+        run_kv_graph::<simd::Avx2, KvSimdQuickHeap<u32, simd::Avx2, SimpleDKVec>, DijkstraWorkload>(
             &graphs,
             &mut writer,
         );
         run_kv_graph::<
+            simd::Avx2,
+            KvSimdQuickHeap<u32, simd::Avx2, DelTokenSort<u32, simd::Avx2>>,
+            DijkstraWorkload,
+        >(&graphs, &mut writer);
+        run_kv_graph::<
+            simd::Avx2,
+            KvSimdQuickHeap<u32, simd::Avx2, DelTokenHash<u32, simd::Avx2>>,
+            DijkstraWorkload,
+        >(&graphs, &mut writer);
+
+        run_kv_graph::<
             simd::Avx512,
-            KvSimdQuickHeap<u64, simd::Avx512, DelTokenSort<u64, simd::Avx512>>,
+            KvSimdQuickHeap<u32, simd::Avx512, SimpleDK<u32>>,
+            DijkstraWorkload,
         >(&graphs, &mut writer);
         run_kv_graph::<
             simd::Avx512,
-            KvSimdQuickHeap<u64, simd::Avx512, DelTokenHash<u64, simd::Avx512>>,
+            KvSimdQuickHeap<u32, simd::Avx512, SimpleDKVec>,
+            DijkstraWorkload,
+        >(&graphs, &mut writer);
+        run_kv_graph::<
+            simd::Avx512,
+            KvSimdQuickHeap<u32, simd::Avx512, DelTokenSort<u32, simd::Avx512>>,
+            DijkstraWorkload,
+        >(&graphs, &mut writer);
+        run_kv_graph::<
+            simd::Avx512,
+            KvSimdQuickHeap<u32, simd::Avx512, DelTokenHash<u32, simd::Avx512>>,
+            DijkstraWorkload,
         >(&graphs, &mut writer);
     }
 
+    /*
     #[cfg(target_arch = "aarch64")]
     {
         writer = build_writer("decrease_key_neon");
         writer.write_all(top_line.as_bytes());
 
-        run_kv_graph::<simd::Neon, KvSimdQuickHeap<u64, simd::Neon, SimpleDK<u64>>>(
+        run_kv_graph::<simd::Neon, KvSimdQuickHeap<u32, simd::Neon, SimpleDK<u64>>>(
             &graphs,
             &mut writer,
         );
@@ -1835,6 +1962,55 @@ fn decrease_key() {
             &graphs,
             &mut writer,
         );
+    } */
+}
+
+#[cfg(feature = "kv_qh")]
+fn kv_qh() {
+    println!("Run experiemnt kv_qh.");
+
+    println!("Read graphs.");
+    let graphs = read_graphs_u32();
+
+    let mut writer;
+    let mut top_line =
+        "simd_backend,workload,heap,instance,nano_seconds,bytes_per_elem".to_string();
+
+    #[cfg(feature = "perf")]
+    {
+        top_line += ",cache_misses_l2,ipc,branches,branch_misses";
+    }
+
+    top_line += "\n";
+
+    #[cfg(target_feature = "avx512f")]
+    {
+        writer = build_writer("kv_qh_avx");
+        writer.write_all(top_line.as_bytes()).unwrap();
+
+        writer.flush().expect("Flush the writer");
+
+        run_kv_graph::<simd::Avx2, KvSimdQuickHeap<u32, simd::Avx2, SimpleDKVec>, DijkstraWorkload>(
+            &graphs,
+            &mut writer,
+        );
+        run_kv_graph::<simd::Avx2, KvSimdQuickHeap<u32, simd::Avx2, NoDecreaseKey>, PrimWorkload>(
+            &graphs,
+            &mut writer,
+        );
+
+        run_kv_graph::<
+            simd::Avx512,
+            KvSimdQuickHeap<u32, simd::Avx512, SimpleDKVec>,
+            DijkstraWorkload,
+        >(&graphs, &mut writer);
+        run_kv_graph::<simd::Avx512, KvSimdQuickHeap<u32, simd::Avx512, NoDecreaseKey>, PrimWorkload>(
+            &graphs,
+            &mut writer,
+        );
+
+        run_graph::<simd::Avx2, SimdQuickHeap<u64, simd::Avx2>>(&graphs, &mut writer);
+        run_graph::<simd::Avx512, SimdQuickHeap<u64, simd::Avx512>>(&graphs, &mut writer);
     }
 }
 
@@ -1910,7 +2086,7 @@ fn sanitize_graph(s: String) -> String {
         .replace(",Neon", "")
         .replace("u64", "")
         .replace("<>", "")
-        .replace("<,", ">")
+        .replace("<,", "<")
 }
 
 #[cfg(not(feature = "graph_features"))]
@@ -2698,6 +2874,9 @@ fn main() {
 
     #[cfg(feature = "small_sort_qh")]
     small_sort_qh();
+
+    #[cfg(feature = "kv_qh")]
+    kv_qh();
 
     #[cfg(feature = "buckets")]
     buckets();

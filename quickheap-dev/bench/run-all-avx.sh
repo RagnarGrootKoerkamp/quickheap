@@ -9,15 +9,33 @@ export CARGO_TARGET_DIR=$HOME/target-$(uname -m)
 
 # Run all experiments
 
-# DONE
 # cargo run -r --package bench --example experiments -F rebalancing -F stats
+# cargo run -r --package bench --example experiments -F rebalancing -F perf -F hellman
+
+# cargo run -r  --package bench --example experiments -F lazy_qh -F hellman
+# cargo run -r  --package bench --example experiments -F lazy_qh -F hellman -F stats
+
+
+# cargo run -r --package bench --example experiments -F equal_buckets -F perf -F hellman
+# cargo run -r --package bench --example experiments -F equal_buckets -F graph_features -F hellman
+# cargo run -r --package bench --example experiments -F graphs -F perf -F hellman
+
+
+# - - - -
+# cargo run -r --package bench --example experiments -F kv_qh -F perf -F hellman
+cargo run -r --package bench --example experiments -F decrease_key -F perf -F hellman
+# - - - -
+
+#
+# DONE
+
 # cargo run -r --package bench --example experiments -F multiway -F stats
 # cargo run -r --package bench --example experiments -F radix -F stats
 
 # cargo run -r --package bench --example experiments -F buckets -F perf -F hellman
 
 # TODO
-# TODO cargo run -r --package bench --example experiments -F decrease_key
+# cargo run -r --package bench --example experiments -F decrease_key -F hellman
 # cargo run -r --package bench --example experiments -F competitors -F hellman -F perf
 # cargo run -r --package bench --example experiments -F graphs -F hellman -F perf
 
@@ -42,7 +60,7 @@ export CARGO_TARGET_DIR=$HOME/target-$(uname -m)
 # cargo run -r -q --package bench --example partitions -F hellman
 # cargo run -r --package bench --example experiments -F buckets -F perf -F hellman
 
-# cargo run -r  --package bench --example experiments -F lazy_qh -F floyd
+
 # cargo run -r --package bench --example experiments -F equal_buckets -F perf -F floyd
 
 # cargo run -r --package bench --example experiments -F buckets -F perf -F floyd
@@ -53,7 +71,7 @@ export CARGO_TARGET_DIR=$HOME/target-$(uname -m)
 
 # cargo run -r --package bench --example experiments -F radix -F perf -F floyd
 
-# cargo run -r --package bench --example experiments -F rebalancing -F perf -F hellman
+
 
 
 # cargo run -r --package bench --example partitions -F only_equals

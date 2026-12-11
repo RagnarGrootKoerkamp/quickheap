@@ -1,6 +1,6 @@
-use crate::Heap;
 use crate::graph::{Edge, Graph};
 use crate::graph_util::{pack_id_key_tuple_to_u64, unpack_id_key_tuple_from_u64};
+use crate::{Heap, KvHeap};
 
 pub struct PrimMST<'g, HeapT: Heap<u64>> {
     graph: &'g Graph<u32>,
@@ -62,6 +62,70 @@ impl<'g, HeapT: Heap<u64>> PrimMST<'g, HeapT> {
             if !self.visited[to] {
                 *push_count += 1;
                 self.heap.push(pack_id_key_tuple_to_u64(id, weight));
+            }
+        }
+    }
+}
+
+pub struct KvPrimMST<'g, HeapT: KvHeap<u32>> {
+    graph: &'g Graph<u32>,
+    heap: HeapT,
+    visited: Vec<bool>,
+    mst_edges: Vec<Edge<u32>>,
+}
+
+impl<'g, HeapT: KvHeap<u32>> KvPrimMST<'g, HeapT> {
+    pub fn new(graph: &'g Graph<u32>) -> Self {
+        Self {
+            heap: HeapT::default(),
+            visited: vec![false; graph.num_vertices()],
+            mst_edges: vec![],
+            graph,
+        }
+    }
+
+    pub fn get_heap(self) -> HeapT {
+        self.heap
+    }
+
+    /// Return (#push, #pop)
+    pub fn compute_mst_from_vertex(&mut self, v: usize) -> (usize, usize) {
+        let mut push_count = 0;
+        let mut pop_count = 0;
+
+        self.relax(v, &mut push_count);
+        self.visited[v] = true;
+
+        while let Some((key, val)) = self.heap.pop() {
+            pop_count += 1;
+
+            let edge @ Edge { to: v, .. } = self.graph.edge(val as usize);
+
+            if !self.visited[v] {
+                self.mst_edges.push(edge);
+                self.visited[v] = true;
+
+                self.relax(v, &mut push_count);
+            }
+        }
+        (push_count, pop_count)
+    }
+
+    #[cfg(test)]
+    fn parents(&mut self, v: usize) -> Vec<usize> {
+        let mut parents = vec![usize::MAX; self.graph.num_vertices()];
+        parents[v] = v;
+        for edge in &self.mst_edges {
+            parents[edge.to] = edge.from;
+        }
+        parents
+    }
+
+    fn relax(&mut self, v: usize, push_count: &mut usize) {
+        for (id, Edge { to, weight, .. }) in self.graph.outgoing_edges(v) {
+            if !self.visited[to] {
+                *push_count += 1;
+                self.heap.push(weight, id as u32);
             }
         }
     }
