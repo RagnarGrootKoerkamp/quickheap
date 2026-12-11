@@ -1,0 +1,16 @@
+elem_type,simd_backend,n,workload,heap,nano_seconds
+i64,Neon,1024,MonotoneConstantSize,"SimdQuickHeap",26.34
+i64,Neon,4096,MonotoneConstantSize,"SimdQuickHeap",30.97
+i64,Neon,16384,MonotoneConstantSize,"SimdQuickHeap",36.18
+i64,Neon,65536,MonotoneConstantSize,"SimdQuickHeap",31.87
+i64,Neon,262144,MonotoneConstantSize,"SimdQuickHeap",33.88
+i64,Neon,1048576,MonotoneConstantSize,"SimdQuickHeap",36.82
+i64,Neon,4194304,MonotoneConstantSize,"SimdQuickHeap",40.21
+i64,Neon,16777216,MonotoneConstantSize,"SimdQuickHeap",42.03
+i64,Neon,1024,MonotoneConstantSize,"LazySimdQuickHeap",27.69
+i64,Neon,4096,MonotoneConstantSize,"LazySimdQuickHeap",31.14
+i64,Neon,16384,MonotoneConstantSize,"LazySimdQuickHeap",32.45
+i64,Neon,65536,MonotoneConstantSize,"LazySimdQuickHeap",35.57
+i64,Neon,262144,MonotoneConstantSize,"LazySimdQuickHeap",38.41
+i64,Neon,1048576,MonotoneConstantSize,"LazySimdQuickHeap",41.81
+i64,Neon,4194304,MonotoneConstantSize,"LazySimdQuickHeap",45.03

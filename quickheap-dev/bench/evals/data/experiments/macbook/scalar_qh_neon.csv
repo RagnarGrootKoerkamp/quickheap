@@ -1,0 +1,17 @@
+elem_type,simd_backend,n,workload,heap,nano_seconds
+i64,Neon,1024,MonotoneConstantSize,"ScalarQuickHeap<3,false,LinearScan>",77.02
+i64,Neon,4096,MonotoneConstantSize,"ScalarQuickHeap<3,false,LinearScan>",137.93
+i64,Neon,16384,MonotoneConstantSize,"ScalarQuickHeap<3,false,LinearScan>",84.26
+i64,Neon,65536,MonotoneConstantSize,"ScalarQuickHeap<3,false,LinearScan>",87.90
+i64,Neon,262144,MonotoneConstantSize,"ScalarQuickHeap<3,false,LinearScan>",97.48
+i64,Neon,1048576,MonotoneConstantSize,"ScalarQuickHeap<3,false,LinearScan>",107.02
+i64,Neon,4194304,MonotoneConstantSize,"ScalarQuickHeap<3,false,LinearScan>",116.81
+i64,Neon,16777216,MonotoneConstantSize,"ScalarQuickHeap<3,false,LinearScan>",126.42
+i64,Neon,1024,MonotoneConstantSize,"ScalarQuickHeap<3,false,Hybrid,true>",30.48
+i64,Neon,4096,MonotoneConstantSize,"ScalarQuickHeap<3,false,Hybrid,true>",33.07
+i64,Neon,16384,MonotoneConstantSize,"ScalarQuickHeap<3,false,Hybrid,true>",36.29
+i64,Neon,65536,MonotoneConstantSize,"ScalarQuickHeap<3,false,Hybrid,true>",39.32
+i64,Neon,262144,MonotoneConstantSize,"ScalarQuickHeap<3,false,Hybrid,true>",42.57
+i64,Neon,1048576,MonotoneConstantSize,"ScalarQuickHeap<3,false,Hybrid,true>",46.40
+i64,Neon,4194304,MonotoneConstantSize,"ScalarQuickHeap<3,false,Hybrid,true>",50.34
+i64,Neon,16777216,MonotoneConstantSize,"ScalarQuickHeap<3,false,Hybrid,true>",54.28
