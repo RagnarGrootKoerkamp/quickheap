@@ -16,6 +16,8 @@ use bench::impls;
 
 use bench::scalar_quickheap::{self, Search};
 
+use orx_priority_queue::DaryHeapOfIndices;
+
 #[cfg(feature = "ffi")]
 use bench::{original_quickheap, radix_heap, s3q, sequence_heap};
 
@@ -264,6 +266,8 @@ struct MeasurePerfStats {
 
     cache_l2_measures: Vec<f64>,
     ipc_measures: Vec<f64>,
+    instruction_measures: Vec<f64>,
+    total_instructions: f64,
 
     branch_measures: Vec<f64>,
     branch_miss_measures: Vec<f64>,
@@ -310,11 +314,13 @@ impl MetricMeasurement<String> for MeasurePerfStats {
             cache_l2_measures: vec![],
             ipc_measures: vec![],
             branch_measures: vec![],
+            instruction_measures: vec![],
             branch_miss_measures: vec![],
             cache_miss_l2_result: 0f64,
             branch_miss_result: 0f64,
             branches_result: 0f64,
             ipc: 0f64,
+            total_instructions: 0f64,
         }
     }
 
@@ -353,6 +359,7 @@ impl MetricMeasurement<String> for MeasurePerfStats {
         self.ipc_measures.clear();
         self.branch_measures.clear();
         self.branch_miss_measures.clear();
+        self.instruction_measures.clear();
 
         self.cache_l2
             .reset()
@@ -394,6 +401,7 @@ impl MetricMeasurement<String> for MeasurePerfStats {
         let branches = self.branches.read().expect("Could not read counter") as f64;
 
         self.branch_miss_measures.push(branch_misses);
+        self.instruction_measures.push(instructions);
         self.branch_measures.push(branches);
         self.cache_l2_measures.push(cache_misses_l2);
         self.ipc_measures.push(instructions / cycles);
@@ -401,13 +409,17 @@ impl MetricMeasurement<String> for MeasurePerfStats {
 
     fn get(&self) -> String {
         format!(
-            "{:.2},{:.1},{:.2},{:.2}",
-            self.cache_miss_l2_result, self.ipc, self.branches_result, self.branch_miss_result
+            "{:.2},{:.1},{:.2},{:.2},{:.2}",
+            self.cache_miss_l2_result,
+            self.ipc,
+            self.branches_result,
+            self.branch_miss_result,
+            self.total_instructions
         )
     }
 
     fn get_name(&self) -> String {
-        "cache_misses_l2,ipc,branches,branch_misses".to_string()
+        "cache_misses_l2,ipc,branches,branch_misses,inst_per_op".to_string()
     }
 
     fn norm_by_ops(&mut self, ops: usize) {
@@ -416,8 +428,10 @@ impl MetricMeasurement<String> for MeasurePerfStats {
         self.ipc_measures.sort_by(|a, b| a.total_cmp(b));
         self.branch_measures.sort_by(|a, b| a.total_cmp(b));
         self.branch_miss_measures.sort_by(|a, b| a.total_cmp(b));
+        self.instruction_measures.sort_by(|a, b| a.total_cmp(b));
 
         self.ipc = self.ipc_measures[num_measures / 2];
+        self.total_instructions = self.instruction_measures[num_measures / 2] / ops as f64;
         self.cache_miss_l2_result = self.cache_l2_measures[num_measures / 2] / ops as f64;
 
         self.branches_result = self.branch_measures[num_measures / 2] / ops as f64;
@@ -1460,32 +1474,46 @@ fn multiway() {
         })
     }
 
+    //
+
     heap_config.push(HeapConfig {
         family: HeapFamily::MultiSimdQH,
         config_simd: ConfigSimdQH::empty(),
         config_radix: ConfigMulti::empty(),
-        config_multi: ConfigMulti { b: 4, thresh: 1024 },
+        config_multi: ConfigMulti {
+            b: 4,
+            thresh: 131072,
+        },
     });
 
     heap_config.push(HeapConfig {
         family: HeapFamily::MultiSimdQH,
         config_simd: ConfigSimdQH::empty(),
         config_radix: ConfigMulti::empty(),
-        config_multi: ConfigMulti { b: 4, thresh: 2048 },
+        config_multi: ConfigMulti {
+            b: 4,
+            thresh: 262144,
+        },
     });
 
     heap_config.push(HeapConfig {
         family: HeapFamily::MultiSimdQH,
         config_simd: ConfigSimdQH::empty(),
         config_radix: ConfigMulti::empty(),
-        config_multi: ConfigMulti { b: 5, thresh: 1024 },
+        config_multi: ConfigMulti {
+            b: 5,
+            thresh: 131072,
+        },
     });
 
     heap_config.push(HeapConfig {
         family: HeapFamily::MultiSimdQH,
         config_simd: ConfigSimdQH::empty(),
         config_radix: ConfigMulti::empty(),
-        config_multi: ConfigMulti { b: 5, thresh: 2048 },
+        config_multi: ConfigMulti {
+            b: 5,
+            thresh: 262144,
+        },
     });
 
     let mut metrics;
@@ -1745,6 +1773,13 @@ fn run_kv_graph<S: SimdElem<u32>, H: KvHeap<u32>, W: KvGraphWorkload>(
     for (instance, graph) in graphs {
         println!("Run instance {}", instance);
 
+        if sanitize(type_name::<H>().to_owned()) == "pheap::ph::PairingHeap<u32,u32>"
+            && instance[0..9] == *"input/rhg"
+        {
+            println!("Filter rhg for pairing heap");
+            continue;
+        }
+
         // Run once to warm up caches
         let f = W::setup_kv::<H>(graph);
         f();
@@ -1791,15 +1826,31 @@ fn run_kv_graph<S: SimdElem<u32>, H: KvHeap<u32>, W: KvGraphWorkload>(
         let median_time = all_nanos[all_nanos.len() / 2];
         let median_mem = all_mem[all_mem.len() / 2];
 
-        let mut line = format!(
-            "{},{},{},{},{:.1},{:.2}",
-            type_name::<S>(),
-            type_name::<W>(),
-            type_name::<H>(),
-            instance,
-            median_time,
-            median_mem
-        );
+        let mut line;
+        #[cfg(feature = "kv_qh")]
+        {
+            line = format!(
+                "{},{},{},{},{:.1}",
+                type_name::<S>(),
+                type_name::<W>(),
+                type_name::<H>(),
+                instance,
+                median_time
+            );
+        }
+
+        #[cfg(not(feature = "kv_qh"))]
+        {
+            line = format!(
+                "{},{},{},{},{:.1},{:.2}",
+                type_name::<S>(),
+                type_name::<W>(),
+                type_name::<H>(),
+                instance,
+                median_time,
+                median_mem
+            );
+        }
 
         #[cfg(feature = "perf")]
         {
@@ -1902,6 +1953,18 @@ fn decrease_key() {
 
         writer.flush().expect("Flush the writer");
 
+        run_kv_graph::<simd::Avx512, pheap::PairingHeap<u32, u32>, DijkstraWorkload>(
+            &graphs,
+            &mut writer,
+        );
+
+        run_kv_graph::<simd::Avx512, DaryHeapOfIndices<u32, u32, 8>, DijkstraWorkload>(
+            &graphs,
+            &mut writer,
+        );
+
+        /*
+
         // Run all the competitors
         run_kv_graph::<simd::Avx2, KvSimdQuickHeap<u32, simd::Avx2, SimpleDK<u32>>, DijkstraWorkload>(
             &graphs,
@@ -1941,7 +2004,7 @@ fn decrease_key() {
             simd::Avx512,
             KvSimdQuickHeap<u32, simd::Avx512, DelTokenHash<u32, simd::Avx512>>,
             DijkstraWorkload,
-        >(&graphs, &mut writer);
+        >(&graphs, &mut writer); */
     }
 
     /*
@@ -1973,12 +2036,11 @@ fn kv_qh() {
     let graphs = read_graphs_u32();
 
     let mut writer;
-    let mut top_line =
-        "simd_backend,workload,heap,instance,nano_seconds,bytes_per_elem".to_string();
+    let mut top_line = "simd_backend,workload,heap,instance,nano_seconds".to_string();
 
     #[cfg(feature = "perf")]
     {
-        top_line += ",cache_misses_l2,ipc,branches,branch_misses";
+        top_line += ",cache_misses_l2,ipc,branches,branch_misses,inst_per_op";
     }
 
     top_line += "\n";
@@ -2186,6 +2248,12 @@ macro_rules! dispatch_multi_ll {
             }
             32768 => {
                 run_config::<$t, $simd, MultiSimdQuickHeap<$t, $simd, $b, 32768>, $w>($e, $writer)
+            }
+            262144 => {
+                run_config::<$t, $simd, MultiSimdQuickHeap<$t, $simd, $b, 262144>, $w>($e, $writer)
+            }
+            131072 => {
+                run_config::<$t, $simd, MultiSimdQuickHeap<$t, $simd, $b, 131072>, $w>($e, $writer)
             }
             x => panic!("unsupported multi thresh: {}", x),
         }

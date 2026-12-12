@@ -72,30 +72,6 @@ fn prep_vec_partition<T: ElemT + Elem, S: SimdElem<T>>(
     }
 }
 
-fn prep_flat_partition<T: ElemT + Elem + Default, S: SimdElem<T>>(
-    data: Vec<T>,
-    pivot: T,
-    pivot_pos: usize,
-    arena: *mut BlockArena<T, 240, 256>,
-) -> impl FnOnce() -> (VecBucket<T>, VecBucket<T>) {
-    let mut cur_layer = VecBucket::<T>::default(arena);
-    let mut next_layer = VecBucket::<T>::default(arena);
-
-    for d in &data {
-        <VecBucket<T> as Bucket<T, 240, 256>>::push(&mut cur_layer, *d);
-    }
-
-    move || {
-        FlatPartitioning::<S>::partition::<SPLIT_PIVOTS_CUR_AND_NEXT>(
-            &mut cur_layer,
-            &mut next_layer,
-            pivot,
-            pivot_pos,
-        );
-        (cur_layer, next_layer)
-    }
-}
-
 fn prep_vec_block_partition<T: Default + ElemT + Elem, S: SimdElem<T>>(
     data: Vec<T>,
     pivot: T,

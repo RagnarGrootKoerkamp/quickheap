@@ -1,4 +1,9 @@
-use crate::workloads::{CountComparisons, CountingHeap, CountingHeapT, Elem};
+use crate::{
+    KvHeap,
+    workloads::{CountComparisons, CountingHeap, CountingHeapT, Elem},
+};
+use orx_priority_queue::{DaryHeapOfIndices, HasIndex, PriorityQueue, PriorityQueueDecKey};
+use std::ops::{Sub, SubAssign};
 
 use super::Heap;
 use std::cmp::Reverse;
@@ -230,5 +235,74 @@ impl<T: Elem> Heap<T> for WeakHeap<T> {
     #[inline(always)]
     fn pop(&mut self) -> Option<T> {
         Some(self.pop()?.0)
+    }
+}
+
+// ---------- pheap ----------
+impl<T> KvHeap<T> for pheap::PairingHeap<T, T>
+where
+    T: Elem + PartialEq + Sub<Output = T> + SubAssign,
+{
+    fn capacity(&self) -> usize {
+        0
+    }
+
+    fn default() -> Self {
+        pheap::PairingHeap::new()
+    }
+
+    fn set_max_val(&mut self, _val: usize) {}
+
+    #[inline(always)]
+    fn push(&mut self, k: T, v: T) {
+        // pheap order: (item, prio)
+        self.insert(v, k);
+    }
+
+    #[inline(always)]
+    fn pop(&mut self) -> Option<(T, T)> {
+        // pheap returns (item, prio); KvHeap wants (key, val)
+        self.delete_min().map(|(item, prio)| (prio, item))
+    }
+
+    #[inline(always)]
+    fn decrease_key(&mut self, old_key: T, new_key: T, val: T) {
+        // pheap subtracts a delta from the current priority
+        self.decrease_prio(&val, old_key - new_key);
+    }
+}
+
+// ---------- orx: DaryHeapOfIndices (val is the dense index) ----------
+impl<T> KvHeap<T> for DaryHeapOfIndices<T, T, 8>
+where
+    T: Elem + HasIndex,
+{
+    fn capacity(&self) -> usize {
+        0
+    }
+
+    fn default() -> Self {
+        DaryHeapOfIndices::<T, T, 8>::with_index_bound(1 << 20)
+    }
+
+    fn set_max_val(&mut self, val: usize) {
+        // positions table must cover every possible val
+        *self = DaryHeapOfIndices::<T, T, 8>::with_index_bound(val + 1);
+    }
+
+    #[inline(always)]
+    fn push(&mut self, k: T, v: T) {
+        // fully qualified: PriorityQueue::push, not KvHeap::push (ambiguous otherwise)
+        PriorityQueue::push(self, v, k); // orx order: (node, key)
+    }
+
+    #[inline(always)]
+    fn pop(&mut self) -> Option<(T, T)> {
+        PriorityQueue::pop(self).map(|(node, key)| (key, node))
+    }
+
+    #[inline(always)]
+    fn decrease_key(&mut self, _old_key: T, new_key: T, val: T) {
+        PriorityQueueDecKey::decrease_key(self, &val, new_key);
     }
 }
