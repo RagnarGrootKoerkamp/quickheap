@@ -59,6 +59,8 @@ pub mod pivots;
 #[doc(hidden)]
 pub mod simd;
 #[doc(hidden)]
+pub mod smallsort;
+#[doc(hidden)]
 pub mod util;
 
 #[cfg(test)]
@@ -267,7 +269,7 @@ impl<T: ElemT + Default, S: simd::SimdElem<T>, P: VecPivotStrategy<T>> SimdQuick
             // Sort final layer decreasing.
             if !SIMD_MIN_UNSORTED {
                 let layer = &mut self.buckets[self.pivots.len()];
-                layer.sort_unstable_by_key(|&x| std::cmp::Reverse(x));
+                S::sort_small_desc(layer);
             }
         }
 
@@ -292,7 +294,7 @@ impl<T: ElemT + Default, S: simd::SimdElem<T>, P: VecPivotStrategy<T>> SimdQuick
             // Sort the new final layer decreasing if it's already small.
             if !SIMD_MIN_UNSORTED && self.buckets[self.pivots.len()].len() <= Self::N {
                 let layer = &mut self.buckets[self.pivots.len()];
-                layer.sort_unstable_by_key(|&x| std::cmp::Reverse(x));
+                S::sort_small_desc(layer);
             }
         }
 

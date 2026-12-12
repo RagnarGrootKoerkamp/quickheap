@@ -64,7 +64,13 @@ pub unsafe trait SimdElem<T>: 'static {
     /// Maximum value for `T`.
     const MAX: T;
     /// The SIMD vector type (e.g. `i32x8` or `i64x4`).
-    type Simd: Copy + Debug;
+    type Simd: Copy + Debug + crate::smallsort::NetVec<T = T>;
+
+    /// Sort a layer of at most 16 keys decreasing, in `Simd` registers.
+    #[inline(always)]
+    fn sort_small_desc(layer: &mut [T]) {
+        crate::smallsort::sort::<Self::Simd>(layer)
+    }
 
     fn splat(v: T) -> Self::Simd;
 
