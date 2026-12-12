@@ -87,7 +87,7 @@ impl<T: Copy + Ord> VecPivotStrategy<T> for BranchlessMedianOf7 {
             (3, 4),
         ] {
             let a = samples[i];
-            let b = samples[i];
+            let b = samples[j];
 
             samples[i] = a.min(b);
             samples[j] = a.max(b);
