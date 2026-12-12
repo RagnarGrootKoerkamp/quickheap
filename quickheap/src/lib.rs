@@ -58,8 +58,8 @@ pub mod partitioning;
 pub mod pivots;
 #[doc(hidden)]
 pub mod simd;
-#[cfg(target_feature = "avx512f")]
-mod smallsort;
+#[doc(hidden)]
+pub mod smallsort;
 #[doc(hidden)]
 pub mod util;
 

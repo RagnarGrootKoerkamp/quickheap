@@ -64,7 +64,13 @@ pub unsafe trait SimdElem<T>: 'static {
     /// Maximum value for `T`.
     const MAX: T;
     /// The SIMD vector type (e.g. `i32x8` or `i64x4`).
-    type Simd: Copy + Debug;
+    type Simd: Copy + Debug + crate::smallsort::NetVec<T = T>;
+
+    /// Sort a layer of at most 16 keys decreasing, in `Simd` registers.
+    #[inline(always)]
+    fn sort_small_desc(layer: &mut [T]) {
+        crate::smallsort::sort::<Self::Simd>(layer)
+    }
 
     fn splat(v: T) -> Self::Simd;
 
@@ -96,15 +102,6 @@ pub unsafe trait SimdElem<T>: 'static {
         threshold: Self::Simd,
         threshold_val: Self::Simd,
     ) -> u64;
-
-    /// Sort a layer of at most 16 keys decreasing. Default: `sort_unstable`.
-    #[inline(always)]
-    fn sort_small_desc(layer: &mut [T])
-    where
-        T: Ord,
-    {
-        layer.sort_unstable_by(|a, b| b.cmp(a));
-    }
 
     fn simd_min(a: Self::Simd, b: Self::Simd) -> Self::Simd;
     fn simd_eq_bitmask(a: Self::Simd, b: Self::Simd) -> u64;
@@ -951,11 +948,6 @@ macro_rules! impl_simd_elem_32_avx512 {
             type Simd = $simd;
 
             #[inline(always)]
-            fn sort_small_desc(layer: &mut [$t]) {
-                <$t as crate::smallsort::Avx512SmallSort>::sort(layer)
-            }
-
-            #[inline(always)]
             fn simd_min(a: $simd, b: $simd) -> $simd {
                 a.min(b)
             }
@@ -1329,11 +1321,6 @@ macro_rules! impl_simd_elem_64_avx512 {
             const L: usize = 8;
             const MAX: $t = <$t>::MAX;
             type Simd = $simd;
-
-            #[inline(always)]
-            fn sort_small_desc(layer: &mut [$t]) {
-                <$t as crate::smallsort::Avx512SmallSort>::sort(layer)
-            }
 
             #[inline(always)]
             fn simd_min(a: $simd, b: $simd) -> $simd {
