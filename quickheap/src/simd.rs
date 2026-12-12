@@ -261,15 +261,16 @@ pub fn push_position<T: Copy + Ord, S: SimdElem<T>>(pivots: &[T], t: T) -> usize
     }
 }
 
-/// Partition point using simd.
+/// Partition point using simd: the number of leading elements greater than `e` in `elems`,
+/// which is sorted in decreasing order.
 #[inline(always)]
 pub fn insert_pos<T: Copy + Ord, S: SimdElem<T>>(elems: &[T], e: T) -> usize {
     let e_simd = S::splat(e);
 
     let mut target_pos = 0;
     let mut i = 0;
-    while i < elems.len() {
-        // The caller must provide initialized padding for this full SIMD load.
+    // Full SIMD loads only where a whole register lies inside `elems`.
+    while i + S::L <= elems.len() {
         unsafe {
             let vals = (elems.as_ptr().add(i) as *const S::Simd).read_unaligned();
             target_pos += S::simd_lt_bitmask(e_simd, vals).trailing_ones() as usize;
@@ -278,7 +279,7 @@ pub fn insert_pos<T: Copy + Ord, S: SimdElem<T>>(elems: &[T], e: T) -> usize {
         i += S::L;
     }
 
-    target_pos.min(elems.len())
+    target_pos + elems[i..].iter().take_while(|&&x| x > e).count()
 }
 
 #[inline(never)]
