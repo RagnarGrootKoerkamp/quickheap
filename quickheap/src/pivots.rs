@@ -60,7 +60,7 @@ impl<T: Copy + Ord> VecPivotStrategy<T> for BranchlessMedianOf7 {
             rng.usize(..n),
             rng.usize(..n),
         ];
-        let mut samples = [
+        median_of_7([
             (layer[positions[0]], positions[0]),
             (layer[positions[1]], positions[1]),
             (layer[positions[2]], positions[2]),
@@ -68,33 +68,37 @@ impl<T: Copy + Ord> VecPivotStrategy<T> for BranchlessMedianOf7 {
             (layer[positions[4]], positions[4]),
             (layer[positions[5]], positions[5]),
             (layer[positions[6]], positions[6]),
-        ];
-
-        // Hardcoded comparator list
-        for (i, j) in [
-            (0, 5),
-            (0, 3),
-            (1, 6),
-            (2, 4),
-            (0, 1),
-            (3, 5),
-            (2, 6),
-            (2, 3),
-            (3, 6),
-            (4, 5),
-            (1, 4),
-            (1, 3),
-            (3, 4),
-        ] {
-            let a = samples[i];
-            let b = samples[i];
-
-            samples[i] = a.min(b);
-            samples[j] = a.max(b);
-        }
-
-        samples[3]
+        ])
     }
+}
+
+/// The median of 7 samples, selected by a 13-comparator network.
+#[inline(always)]
+fn median_of_7<T: Copy + Ord>(mut samples: [(T, usize); 7]) -> (T, usize) {
+    // Hardcoded comparator list
+    for (i, j) in [
+        (0, 5),
+        (0, 3),
+        (1, 6),
+        (2, 4),
+        (0, 1),
+        (3, 5),
+        (2, 6),
+        (2, 3),
+        (3, 6),
+        (4, 5),
+        (1, 4),
+        (1, 3),
+        (3, 4),
+    ] {
+        let a = samples[i];
+        let b = samples[j];
+
+        samples[i] = a.min(b);
+        samples[j] = a.max(b);
+    }
+
+    samples[3]
 }
 
 pub struct LayerSizeDependentPivot;
@@ -136,6 +140,41 @@ impl<T: Copy + Ord> VecPivotStrategy<T> for LayerSizeDependentPivot {
             3 => BranchlessMedianOf3::pick(layer),
             7 => BranchlessMedianOf7::pick(layer),
             s => Self::pick_large(layer, s),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::median_of_7;
+
+    fn check(keys: [u8; 7]) {
+        let samples = std::array::from_fn(|i| (keys[i], i));
+        let (key, pos) = median_of_7(samples);
+        let mut sorted = keys;
+        sorted.sort_unstable();
+        assert_eq!(key, sorted[3], "keys {keys:?}");
+        assert_eq!(keys[pos], key, "keys {keys:?}");
+    }
+
+    /// Every ordering of 7 distinct keys, and every input over 3 values for duplicates.
+    #[test]
+    fn median_of_7_is_exact() {
+        let mut keys = [0, 1, 2, 3, 4, 5, 6];
+        loop {
+            check(keys);
+            // Next lexicographic permutation.
+            let Some(i) = (0..6).rev().find(|&i| keys[i] < keys[i + 1]) else {
+                break;
+            };
+            let j = (i + 1..7).rev().find(|&j| keys[j] > keys[i]).unwrap();
+            keys.swap(i, j);
+            keys[i + 1..].reverse();
+        }
+        for code in 0..3u32.pow(7) {
+            check(std::array::from_fn(|i| {
+                (code / 3u32.pow(i as u32) % 3) as u8
+            }));
         }
     }
 }
