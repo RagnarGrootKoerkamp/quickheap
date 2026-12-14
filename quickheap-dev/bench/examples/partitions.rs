@@ -72,6 +72,22 @@ fn prep_vec_partition<T: ElemT + Elem, S: SimdElem<T>>(
     }
 }
 
+fn prep_radix_partition<T: ElemT + Elem, S: SimdElem<T>>(
+    data: Vec<T>,
+    _: T,
+    _: usize,
+    _: *mut BlockArena<T, 240, 256>,
+) -> impl FnOnce() -> (Vec<T>, Vec<T>) {
+    let mut cur_layer = data;
+    let mut next_layer: Vec<T> = vec![];
+
+    move || {
+        let mut layers = [cur_layer, next_layer];
+        VecPartitioning::<T, S>::radix_partition::<1>(&mut layers);
+        (layers[0], layers[1])
+    }
+}
+
 fn prep_vec_block_partition<T: Default + ElemT + Elem, S: SimdElem<T>>(
     data: Vec<T>,
     pivot: T,
@@ -208,6 +224,18 @@ fn run<T: Default + ElemConstraint + ElemT + Elem, S: SimdElem<T>>(writer: &mut 
             pivot,
             pivot_pos,
             &mut free_arena,
+            "radix_partition",
+            writer,
+            prep_radix_partition::<T, S>,
+        );
+
+        /*
+        bench_partition::<T, S, _, _, _>(
+            n,
+            &data,
+            pivot,
+            pivot_pos,
+            &mut free_arena,
             "vec_block_partition",
             writer,
             prep_vec_block_partition::<T, S>,
@@ -222,9 +250,8 @@ fn run<T: Default + ElemConstraint + ElemT + Elem, S: SimdElem<T>>(writer: &mut 
             "list_block_partition",
             writer,
             prep_list_block_partition::<T, S>,
-        );
+        ); */
 
-        // TODO: Memory Insights
         writer.flush().unwrap();
     }
 }

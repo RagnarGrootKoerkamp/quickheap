@@ -32,6 +32,7 @@ stats = ["layer_stats", "partition_stats"]
 floyd = []
 hellman = []
 iverson = []
+macbook = []
 
 graph_features = []
 

@@ -1384,27 +1384,34 @@ fn radix() {
     heap_config.push(HeapConfig {
         family: HeapFamily::RadixSimdQH,
         config_simd: ConfigSimdQH::empty(),
-        config_radix: ConfigMulti { b: 1, thresh: 1024 },
+        config_radix: ConfigMulti { b: 1, thresh: 0 },
         config_multi: ConfigMulti::empty(),
     });
 
-    heap_config.push(HeapConfig {
-        family: HeapFamily::RadixSimdQH,
-        config_simd: ConfigSimdQH::empty(),
-        config_radix: ConfigMulti { b: 1, thresh: 1024 },
-        config_multi: ConfigMulti::empty(),
-    });
-
-    heap_config.push(HeapConfig {
-        family: HeapFamily::RadixSimdQH,
-        config_simd: ConfigSimdQH::empty(),
-        config_radix: ConfigMulti { b: 2, thresh: 1024 },
-        config_multi: ConfigMulti::empty(),
-    });
     heap_config.push(HeapConfig {
         family: HeapFamily::RadixSimdQH,
         config_simd: ConfigSimdQH::empty(),
         config_radix: ConfigMulti { b: 2, thresh: 2048 },
+        config_multi: ConfigMulti::empty(),
+    });
+
+    heap_config.push(HeapConfig {
+        family: HeapFamily::RadixSimdQH,
+        config_simd: ConfigSimdQH::empty(),
+        config_radix: ConfigMulti {
+            b: 2,
+            thresh: 524288,
+        },
+        config_multi: ConfigMulti::empty(),
+    });
+
+    heap_config.push(HeapConfig {
+        family: HeapFamily::RadixSimdQH,
+        config_simd: ConfigSimdQH::empty(),
+        config_radix: ConfigMulti {
+            b: 3,
+            thresh: 524288,
+        },
         config_multi: ConfigMulti::empty(),
     });
 
@@ -1474,16 +1481,11 @@ fn multiway() {
         })
     }
 
-    //
-
     heap_config.push(HeapConfig {
         family: HeapFamily::MultiSimdQH,
         config_simd: ConfigSimdQH::empty(),
         config_radix: ConfigMulti::empty(),
-        config_multi: ConfigMulti {
-            b: 4,
-            thresh: 131072,
-        },
+        config_multi: ConfigMulti { b: 4, thresh: 2048 },
     });
 
     heap_config.push(HeapConfig {
@@ -1501,9 +1503,16 @@ fn multiway() {
         config_simd: ConfigSimdQH::empty(),
         config_radix: ConfigMulti::empty(),
         config_multi: ConfigMulti {
-            b: 5,
-            thresh: 131072,
+            b: 4,
+            thresh: 524288,
         },
+    });
+
+    heap_config.push(HeapConfig {
+        family: HeapFamily::MultiSimdQH,
+        config_simd: ConfigSimdQH::empty(),
+        config_radix: ConfigMulti::empty(),
+        config_multi: ConfigMulti { b: 5, thresh: 2048 },
     });
 
     heap_config.push(HeapConfig {
@@ -1513,6 +1522,16 @@ fn multiway() {
         config_multi: ConfigMulti {
             b: 5,
             thresh: 262144,
+        },
+    });
+
+    heap_config.push(HeapConfig {
+        family: HeapFamily::MultiSimdQH,
+        config_simd: ConfigSimdQH::empty(),
+        config_radix: ConfigMulti::empty(),
+        config_multi: ConfigMulti {
+            b: 5,
+            thresh: 524288,
         },
     });
 
@@ -2255,6 +2274,9 @@ macro_rules! dispatch_multi_ll {
             131072 => {
                 run_config::<$t, $simd, MultiSimdQuickHeap<$t, $simd, $b, 131072>, $w>($e, $writer)
             }
+            524288 => {
+                run_config::<$t, $simd, MultiSimdQuickHeap<$t, $simd, $b, 524288>, $w>($e, $writer)
+            }
             x => panic!("unsupported multi thresh: {}", x),
         }
     };
@@ -2273,12 +2295,15 @@ macro_rules! dispatch_multi {
 macro_rules! dispatch_radix_ll {
     ($e:expr, $t:ty, $w:ty, $simd:ty, $b:literal, $ll:expr, $writer: expr) => {
         match $ll {
-            512 => run_config::<$t, $simd, RadixSimdQuickHeap<$t, $simd, $b, 512>, $w>($e, $writer),
+            0 => run_config::<$t, $simd, RadixSimdQuickHeap<$t, $simd, $b, 0>, $w>($e, $writer),
             1024 => {
                 run_config::<$t, $simd, RadixSimdQuickHeap<$t, $simd, $b, 1024>, $w>($e, $writer)
             }
             2048 => {
                 run_config::<$t, $simd, RadixSimdQuickHeap<$t, $simd, $b, 2048>, $w>($e, $writer)
+            }
+            524288 => {
+                run_config::<$t, $simd, RadixSimdQuickHeap<$t, $simd, $b, 524288>, $w>($e, $writer)
             }
             x => panic!("unsupported radix thresh: {}", x),
         }

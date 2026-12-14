@@ -21,7 +21,7 @@ use quickheap_dev::buckets::{
     vec_block_bucket::VecBlockBucket, vec_bucket::VecBucket,
 };
 
-const REPEATS: usize = 101;
+const REPEATS: usize = 201;
 
 fn generate_layer_input<T: Elem + ElemConstraint>(n: usize) -> (Vec<T>, [T; 4], [usize; 4]) {
     let mut rng = fastrand::Rng::new();
@@ -47,8 +47,6 @@ fn prep_vec_partition<T: ElemT + Elem, S: SimdElem<T>>(
     let mut next_l1 = vec![];
     let mut next_l2 = vec![];
     let mut next_l3 = vec![];
-
-    // let mut layers = vec![data, vec![], vec![], vec![]];
 
     move || {
         VecPartitioning::<T, S>::partition::<SPLIT_PIVOTS_CUR_AND_NEXT>(
@@ -158,8 +156,7 @@ fn bench_multi_partition<T: Elem + Copy, S, P, R, O>(
 }
 
 fn run<T: Default + ElemConstraint + ElemT + Elem, S: SimdElem<T>>(writer: &mut BufWriter<File>) {
-    let mut free_arena = BlockArena::<T, 240, 256>::new();
-    let ns: Vec<usize> = (10..=24).step_by(2).map(|i| (2usize).pow(i)).collect();
+    let ns: Vec<usize> = (10..=24).step_by(1).map(|i| (2usize).pow(i)).collect();
 
     for n in ns {
         let (data, pivot, pivot_pos) = generate_layer_input::<T>(n);
