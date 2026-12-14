@@ -56,8 +56,7 @@ fn prep_vec_partition<T: ElemT + Elem, S: SimdElem<T>>(
     data: Vec<T>,
     pivot: T,
     pivot_pos: usize,
-    _: *mut BlockArena<T, 240, 256>,
-) -> impl FnOnce() -> (Vec<T>, Vec<T>) {
+) -> impl FnOnce() {
     let mut cur_layer = data;
     let mut next_layer: Vec<T> = vec![];
 
@@ -68,71 +67,20 @@ fn prep_vec_partition<T: ElemT + Elem, S: SimdElem<T>>(
             pivot,
             pivot_pos,
         );
-        (cur_layer, next_layer)
+        black_box(cur_layer);
+        black_box(next_layer);
     }
 }
 
-fn prep_radix_partition<T: ElemT + Elem, S: SimdElem<T>>(
+fn prep_radix_partition<T: Clone + ElemT + Elem, S: SimdElem<T>>(
     data: Vec<T>,
     _: T,
     _: usize,
-    _: *mut BlockArena<T, 240, 256>,
-) -> impl FnOnce() -> (Vec<T>, Vec<T>) {
-    let mut cur_layer = data;
-    let mut next_layer: Vec<T> = vec![];
-
+) -> impl FnOnce() {
+    let mut layers = [data, vec![]];
     move || {
-        let mut layers = [cur_layer, next_layer];
         VecPartitioning::<T, S>::radix_partition::<1>(&mut layers);
-        (layers[0], layers[1])
-    }
-}
-
-fn prep_vec_block_partition<T: Default + ElemT + Elem, S: SimdElem<T>>(
-    data: Vec<T>,
-    pivot: T,
-    pivot_pos: usize,
-    arena: *mut BlockArena<T, 240, 256>,
-) -> impl FnOnce() -> (VecBlockBucket<T, 240, 256>, VecBlockBucket<T, 240, 256>) {
-    let mut cur_layer = VecBlockBucket::<T, 240, 256>::default(arena);
-    let mut next_layer = VecBlockBucket::<T, 240, 256>::default(arena);
-
-    for d in &data {
-        cur_layer.push(*d);
-    }
-
-    move || {
-        BlockedPartitioning::<S, 240, 256>::partition::<SPLIT_PIVOTS_CUR_AND_NEXT>(
-            &mut cur_layer,
-            &mut next_layer,
-            pivot,
-            pivot_pos,
-        );
-        (cur_layer, next_layer)
-    }
-}
-
-fn prep_list_block_partition<T: Default + ElemT + Elem + ElemConstraint, S: SimdElem<T>>(
-    data: Vec<T>,
-    pivot: T,
-    pivot_pos: usize,
-    arena: *mut BlockArena<T, 240, 256>,
-) -> impl FnOnce() -> (ListBlockBucket<T, 240, 256>, ListBlockBucket<T, 240, 256>) {
-    let mut cur_layer = ListBlockBucket::<T, 240, 256>::default(arena);
-    let mut next_layer = ListBlockBucket::<T, 240, 256>::default(arena);
-
-    for d in &data {
-        cur_layer.push(*d);
-    }
-
-    move || {
-        BlockedPartitioning::<S, 240, 256>::partition::<SPLIT_PIVOTS_CUR_AND_NEXT>(
-            &mut cur_layer,
-            &mut next_layer,
-            pivot,
-            pivot_pos,
-        );
-        (cur_layer, next_layer)
+        black_box(layers);
     }
 }
 
@@ -152,18 +100,17 @@ fn median(samples: &mut [f64]) -> f64 {
 //
 // Runs REPEATS measurements on fresh copies of `data` and writes only the
 // median (ns per element) to the file.
-fn bench_partition<T: Elem + Copy, S, P, R, O>(
+fn bench_partition<T: Elem + Copy, S, P, R>(
     n: usize,
     data: &[T],
     pivot: T,
     pivot_pos: usize,
-    arena: *mut BlockArena<T, 240, 256>,
     name: &str,
     writer: &mut BufWriter<File>,
     prep: P,
 ) where
-    P: Fn(Vec<T>, T, usize, *mut BlockArena<T, 240, 256>) -> R,
-    R: FnOnce() -> O,
+    P: Fn(Vec<T>, T, usize) -> R,
+    R: FnOnce(),
 {
     let mut samples: Vec<f64> = Vec::with_capacity(REPEATS);
 
@@ -171,15 +118,12 @@ fn bench_partition<T: Elem + Copy, S, P, R, O>(
 
     for _ in 0..REPEATS {
         // Setup (not timed)
-        let f = prep(data.to_vec(), pivot, pivot_pos, arena);
+        let f = prep(data.to_vec(), pivot, pivot_pos);
 
         // Timed region
         let now = time::Instant::now();
-        let out = black_box(f());
+        f();
         let elapsed = now.elapsed().as_nanos();
-
-        // Drop the layers outside the timed region
-        drop(black_box(out));
 
         samples.push(black_box(elapsed) as f64 / n as f64);
     }
@@ -201,56 +145,30 @@ fn bench_partition<T: Elem + Copy, S, P, R, O>(
 }
 
 fn run<T: Default + ElemConstraint + ElemT + Elem, S: SimdElem<T>>(writer: &mut BufWriter<File>) {
-    let mut free_arena = BlockArena::<T, 240, 256>::new();
     let ns: Vec<usize> = (10..=24).step_by(2).map(|i| (2usize).pow(i)).collect();
 
     for n in ns {
         let (data, pivot, pivot_pos) = generate_layer_input::<T>(n);
 
-        bench_partition::<T, S, _, _, _>(
+        bench_partition::<T, S, _, _>(
             n,
             &data,
             pivot,
             pivot_pos,
-            &mut free_arena,
             "vec_partition",
             writer,
             prep_vec_partition::<T, S>,
         );
 
-        bench_partition::<T, S, _, _, _>(
+        bench_partition::<T, S, _, _>(
             n,
             &data,
             pivot,
             pivot_pos,
-            &mut free_arena,
             "radix_partition",
             writer,
             prep_radix_partition::<T, S>,
         );
-
-        /*
-        bench_partition::<T, S, _, _, _>(
-            n,
-            &data,
-            pivot,
-            pivot_pos,
-            &mut free_arena,
-            "vec_block_partition",
-            writer,
-            prep_vec_block_partition::<T, S>,
-        );
-
-        bench_partition::<T, S, _, _, _>(
-            n,
-            &data,
-            pivot,
-            pivot_pos,
-            &mut free_arena,
-            "list_block_partition",
-            writer,
-            prep_list_block_partition::<T, S>,
-        ); */
 
         writer.flush().unwrap();
     }
@@ -266,7 +184,7 @@ fn main() {
 
     #[cfg(not(feature = "only_equals"))]
     {
-        suff = "_equal".to_string();
+        suff = "".to_string();
     }
 
     #[cfg(target_arch = "aarch64")]
@@ -285,6 +203,11 @@ fn main() {
         machine = "hellman/".to_string();
     }
 
+    #[cfg(feature = "macbook")]
+    {
+        machine = "macbook/".to_string();
+    }
+
     #[cfg(feature = "iverson")]
     {
         machine = "iverson/".to_string();
@@ -296,8 +219,9 @@ fn main() {
     }
 
     let path = String::from(env!("CARGO_MANIFEST_DIR"))
-        + "/evals/data/experiments/partitions"
+        + "/evals/data/experiments/"
         + &machine
+        + "partitions"
         + &suff
         + ".csv";
     let file = File::create(path).unwrap();

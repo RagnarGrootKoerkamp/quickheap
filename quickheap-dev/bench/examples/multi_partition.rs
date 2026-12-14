@@ -42,7 +42,7 @@ fn prep_vec_partition<T: ElemT + Elem, S: SimdElem<T>>(
     data: Vec<T>,
     pivots: [T; 4],
     pivot_pos: [usize; 4],
-) -> impl FnOnce() -> Vec<Vec<T>> {
+) -> impl FnOnce() {
     let mut cur_layer = data;
     let mut next_l1 = vec![];
     let mut next_l2 = vec![];
@@ -70,7 +70,10 @@ fn prep_vec_partition<T: ElemT + Elem, S: SimdElem<T>>(
             pivot_pos[2],
         );
 
-        vec![cur_layer, next_l1, next_l2, next_l3]
+        let _ = black_box(cur_layer);
+        let _ = black_box(next_l1);
+        let _ = black_box(next_l2);
+        let _ = black_box(next_l3);
     }
 }
 
@@ -78,11 +81,11 @@ fn prep_multi_partition<T: ElemT + Elem, S: SimdElem<T>>(
     data: Vec<T>,
     pivots: [T; 4],
     pivot_pos: [usize; 4],
-) -> impl FnOnce() -> Vec<Vec<T>> {
+) -> impl FnOnce() {
     let mut layers = vec![data, vec![], vec![], vec![]];
     move || {
         VecPartitioning::<T, S>::multi_partition::<4>(&mut layers, &pivots, pivot_pos);
-        layers
+        let _ = black_box(layers);
     }
 }
 
@@ -90,11 +93,11 @@ fn prep_radix_partition<T: ElemT + Elem, S: SimdElem<T>>(
     data: Vec<T>,
     _: [T; 4],
     _: [usize; 4],
-) -> impl FnOnce() -> Vec<Vec<T>> {
+) -> impl FnOnce() {
     let mut layers = vec![data, vec![], vec![], vec![]];
     move || {
         VecPartitioning::<T, S>::radix_partition::<2>(&mut layers);
-        layers
+        let _ = black_box(layers);
     }
 }
 
@@ -108,7 +111,7 @@ fn median(samples: &mut [f64]) -> f64 {
     }
 }
 
-fn bench_multi_partition<T: Elem + Copy, S, P, R, O>(
+fn bench_multi_partition<T: Elem + Copy, S, P, R>(
     n: usize,
     data: &[T],
     pivots: [T; 4],
@@ -118,7 +121,7 @@ fn bench_multi_partition<T: Elem + Copy, S, P, R, O>(
     prep: P,
 ) where
     P: Fn(Vec<T>, [T; 4], [usize; 4]) -> R,
-    R: FnOnce() -> O,
+    R: FnOnce(),
 {
     let mut samples: Vec<f64> = Vec::with_capacity(REPEATS);
 
@@ -130,11 +133,8 @@ fn bench_multi_partition<T: Elem + Copy, S, P, R, O>(
 
         // Timed region
         let now = time::Instant::now();
-        let out = black_box(f());
+        f();
         let elapsed = now.elapsed().as_nanos();
-
-        // Drop the layers outside the timed region
-        drop(black_box(out));
 
         samples.push(black_box(elapsed) as f64 / n as f64);
     }
@@ -161,7 +161,7 @@ fn run<T: Default + ElemConstraint + ElemT + Elem, S: SimdElem<T>>(writer: &mut 
     for n in ns {
         let (data, pivot, pivot_pos) = generate_layer_input::<T>(n);
 
-        bench_multi_partition::<T, S, _, _, _>(
+        bench_multi_partition::<T, S, _, _>(
             n,
             &data,
             pivot,
@@ -171,7 +171,7 @@ fn run<T: Default + ElemConstraint + ElemT + Elem, S: SimdElem<T>>(writer: &mut 
             prep_vec_partition::<T, S>,
         );
 
-        bench_multi_partition::<T, S, _, _, _>(
+        bench_multi_partition::<T, S, _, _>(
             n,
             &data,
             pivot,
@@ -181,7 +181,7 @@ fn run<T: Default + ElemConstraint + ElemT + Elem, S: SimdElem<T>>(writer: &mut 
             prep_multi_partition::<T, S>,
         );
 
-        bench_multi_partition::<T, S, _, _, _>(
+        bench_multi_partition::<T, S, _, _>(
             n,
             &data,
             pivot,
@@ -225,7 +225,7 @@ fn main() {
     }
 
     let path = String::from(env!("CARGO_MANIFEST_DIR"))
-        + "/evals/data/experiments/mutli_partitions"
+        + "/evals/data/experiments/multi_partitions"
         + &machine
         + &suff
         + ".csv";
