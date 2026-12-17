@@ -13,7 +13,6 @@ use quickheap::simd;
 
 use simd::SPLIT_PIVOTS_CUR_AND_NEXT;
 
-use crate::ElemConstraint;
 use crate::pivot_strategies::EqualMultiMedianOfM;
 use crate::pivot_strategies::MultiPivotStrategy;
 
@@ -62,7 +61,7 @@ impl<T: ElemT + Default, S: simd::SimdElem<T>> Default for LazySimdQuickHeap<T, 
     }
 }
 
-impl<T: ElemConstraint + ElemT + Default + Debug, S: simd::SimdElem<T>> LazySimdQuickHeap<T, S> {
+impl<T: ElemT + Default + Debug, S: simd::SimdElem<T>> LazySimdQuickHeap<T, S> {
     const N: usize = LOWEST_LAYER_SIZE;
 
     /// Return the total capacity over all buckets.

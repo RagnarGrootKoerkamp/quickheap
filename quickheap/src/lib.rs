@@ -64,6 +64,12 @@ pub mod util;
 #[cfg(test)]
 mod test;
 
+#[doc(hidden)]
+pub mod engineered_quickheap;
+
+#[doc(hidden)]
+pub mod merge_sort_network;
+
 pub use simd::SimdElem;
 
 use num_traits::PrimInt;
@@ -75,13 +81,53 @@ pub use simd::Neon;
 
 pub use simd::SPLIT_PIVOTS_CUR_AND_NEXT;
 
+pub trait ElemConstraint {
+    fn one() -> Self;
+    fn dec(&self) -> Self;
+    fn minimum() -> Self;
+    fn maximum() -> Self;
+}
+
+macro_rules! impl_elem_constraint {
+    ($t: ty) => {
+        impl ElemConstraint for $t {
+            fn one() -> Self {
+                1
+            }
+
+            fn minimum() -> Self {
+                <$t>::MIN
+            }
+
+            fn maximum() -> Self {
+                <$t>::MAX
+            }
+
+            fn dec(&self) -> Self {
+                self.saturating_sub(1)
+            }
+        }
+    };
+}
+
+impl_elem_constraint!(i32);
+impl_elem_constraint!(i64);
+impl_elem_constraint!(u32);
+impl_elem_constraint!(u64);
+
 pub trait Maskable {
     fn key<const MASK: bool>(self) -> Self;
     fn below_key<const MASK: bool>(self) -> Self;
 }
 
-pub trait ElemT: PartialEq + PrimInt + BitAndAssign + BitOrAssign + Maskable {}
-impl<T: PartialEq + PrimInt + BitAndAssign + BitOrAssign + Maskable> ElemT for T {}
+pub trait ElemT:
+    PartialEq + PrimInt + BitAndAssign + BitOrAssign + Maskable + ElemConstraint + Debug
+{
+}
+impl<T: PartialEq + PrimInt + BitAndAssign + BitOrAssign + Maskable + ElemConstraint + Debug> ElemT
+    for T
+{
+}
 
 impl Maskable for u64 {
     #[inline(always)]

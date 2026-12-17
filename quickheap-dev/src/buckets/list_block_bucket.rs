@@ -1,14 +1,10 @@
-use crate::{
-    ElemConstraint,
-    buckets::{BlockedBucket, Bucket, block::Block, block_arena::BlockArena},
-};
+use crate::buckets::{BlockedBucket, Bucket, block::Block, block_arena::BlockArena};
+
+use quickheap::ElemT;
+
 use std::{fmt::Debug, ptr};
 
-pub struct ListBlockBucket<
-    T: Default + Copy + Debug + PartialOrd + ElemConstraint,
-    const K: usize,
-    const CAP: usize,
-> {
+pub struct ListBlockBucket<T: ElemT + Default, const K: usize, const CAP: usize> {
     head: *mut Block<T, K, CAP>,
     tail: *mut Block<T, K, CAP>,
 
@@ -27,9 +23,7 @@ pub struct ListBlockBucket<
     free_arena: *mut BlockArena<T, K, CAP>,
 }
 
-impl<T: Copy + Default + Ord + Debug + ElemConstraint, const K: usize, const CAP: usize>
-    ListBlockBucket<T, K, CAP>
-{
+impl<T: ElemT + Default, const K: usize, const CAP: usize> ListBlockBucket<T, K, CAP> {
     fn push_new_block(&mut self) {
         unsafe {
             let block_ptr = (*self.free_arena).alloc();
@@ -48,8 +42,8 @@ impl<T: Copy + Default + Ord + Debug + ElemConstraint, const K: usize, const CAP
     }
 }
 
-impl<T: Copy + Default + Ord + Debug + ElemConstraint, const K: usize, const CAP: usize>
-    BlockedBucket<T, K, CAP> for ListBlockBucket<T, K, CAP>
+impl<T: ElemT + Default, const K: usize, const CAP: usize> BlockedBucket<T, K, CAP>
+    for ListBlockBucket<T, K, CAP>
 {
     #[inline]
     fn reset_iters(&mut self) {
@@ -141,8 +135,8 @@ impl<T: Copy + Default + Ord + Debug + ElemConstraint, const K: usize, const CAP
     }
 }
 
-impl<T: Copy + Default + Ord + Debug + ElemConstraint, const K: usize, const CAP: usize>
-    Bucket<T, K, CAP> for ListBlockBucket<T, K, CAP>
+impl<T: ElemT + Default, const K: usize, const CAP: usize> Bucket<T, K, CAP>
+    for ListBlockBucket<T, K, CAP>
 {
     fn default(free_arena: *mut BlockArena<T, K, CAP>) -> Self {
         Self {

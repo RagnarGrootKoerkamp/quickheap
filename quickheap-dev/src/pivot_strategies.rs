@@ -1,13 +1,20 @@
-use crate::{Elem, ElemConstraint, buckets};
+use crate::buckets;
+
+use quickheap::ElemT;
 
 pub trait PivotStrategy {
-    fn pick_bucket<T: Elem, B: buckets::Bucket<T, K, CAP>, const K: usize, const CAP: usize>(
+    fn pick_bucket<T: ElemT, B: buckets::Bucket<T, K, CAP>, const K: usize, const CAP: usize>(
         layer: &B,
     ) -> (T, usize);
 }
 
 #[inline(always)]
-fn get_m_median_bucket<T: Elem, B: buckets::Bucket<T, K, CAP>, const K: usize, const CAP: usize>(
+fn get_m_median_bucket<
+    T: ElemT,
+    B: buckets::Bucket<T, K, CAP>,
+    const K: usize,
+    const CAP: usize,
+>(
     layer: &B,
     m: usize,
 ) -> (T, usize) {
@@ -31,7 +38,7 @@ fn get_m_median_bucket<T: Elem, B: buckets::Bucket<T, K, CAP>, const K: usize, c
 
 #[inline(always)]
 fn get_m_median_bucket_const<
-    T: Elem,
+    T: ElemT,
     B: buckets::Bucket<T, K, CAP>,
     const M: usize,
     const K: usize,
@@ -50,7 +57,7 @@ fn get_m_median_bucket_const<
 }
 
 #[inline(always)]
-fn get_bucket<T: Elem, B: buckets::Bucket<T, K, CAP>, const K: usize, const CAP: usize>(
+fn get_bucket<T: ElemT, B: buckets::Bucket<T, K, CAP>, const K: usize, const CAP: usize>(
     layer: &B,
 ) -> (T, usize) {
     let n = layer.len();
@@ -59,14 +66,14 @@ fn get_bucket<T: Elem, B: buckets::Bucket<T, K, CAP>, const K: usize, const CAP:
 }
 
 #[inline(always)]
-fn get_vec<T: Elem>(layer: &Vec<T>) -> (T, usize) {
+fn get_vec<T: ElemT>(layer: &Vec<T>) -> (T, usize) {
     let n = layer.len();
     let pos = rand::random_range(0..n);
     (layer[pos], pos)
 }
 
 #[inline(always)]
-fn get_m_median_const<T: Elem, const M: usize>(layer: &Vec<T>) -> T {
+fn get_m_median_const<T: ElemT, const M: usize>(layer: &Vec<T>) -> T {
     let n = layer.len();
     let k = M / 2;
     let mut pivots: [T; M] = std::array::from_fn(|_| {
@@ -78,7 +85,7 @@ fn get_m_median_const<T: Elem, const M: usize>(layer: &Vec<T>) -> T {
 }
 
 #[inline(always)]
-fn get_median<T: Elem, const M: usize>(layer: &Vec<T>) -> (T, usize) {
+fn get_median<T: ElemT, const M: usize>(layer: &Vec<T>) -> (T, usize) {
     debug_assert!(M % 2 == 1, "M must be odd");
     let n = layer.len();
     let k: usize = M / 2;
@@ -98,7 +105,7 @@ fn get_median<T: Elem, const M: usize>(layer: &Vec<T>) -> (T, usize) {
 pub struct MedianOfM<const M: usize>;
 impl<const M: usize> PivotStrategy for MedianOfM<M> {
     #[inline(always)]
-    fn pick_bucket<T: Elem, B: buckets::Bucket<T, K, CAP>, const K: usize, const CAP: usize>(
+    fn pick_bucket<T: ElemT, B: buckets::Bucket<T, K, CAP>, const K: usize, const CAP: usize>(
         layer: &B,
     ) -> (T, usize) {
         get_m_median_bucket_const::<T, B, M, K, CAP>(layer)
@@ -108,7 +115,7 @@ impl<const M: usize> PivotStrategy for MedianOfM<M> {
 pub struct RandomPivot;
 impl PivotStrategy for RandomPivot {
     #[inline(always)]
-    fn pick_bucket<T: Elem, B: buckets::Bucket<T, K, CAP>, const K: usize, const CAP: usize>(
+    fn pick_bucket<T: ElemT, B: buckets::Bucket<T, K, CAP>, const K: usize, const CAP: usize>(
         layer: &B,
     ) -> (T, usize) {
         let n = layer.len();
@@ -129,7 +136,7 @@ impl<const A: usize, const B: usize> CbrtPivot<A, B> {
 
 impl<const A: usize, const O: usize> PivotStrategy for CbrtPivot<A, O> {
     #[inline(always)]
-    fn pick_bucket<T: Elem, B: buckets::Bucket<T, K, CAP>, const K: usize, const CAP: usize>(
+    fn pick_bucket<T: ElemT, B: buckets::Bucket<T, K, CAP>, const K: usize, const CAP: usize>(
         layer: &B,
     ) -> (T, usize) {
         let n = layer.len();
@@ -147,7 +154,7 @@ impl<const A: usize, const O: usize> PivotStrategy for CbrtPivot<A, O> {
 pub struct Log2Pivot<const A: usize, const O: usize>;
 impl<const A: usize, const O: usize> PivotStrategy for Log2Pivot<A, O> {
     #[inline(always)]
-    fn pick_bucket<T: Elem, B: buckets::Bucket<T, K, CAP>, const K: usize, const CAP: usize>(
+    fn pick_bucket<T: ElemT, B: buckets::Bucket<T, K, CAP>, const K: usize, const CAP: usize>(
         layer: &B,
     ) -> (T, usize) {
         let n = layer.len();
@@ -168,7 +175,7 @@ impl TablePivot {
 
 impl PivotStrategy for TablePivot {
     #[inline(always)]
-    fn pick_bucket<T: Elem, B: buckets::Bucket<T, K, CAP>, const K: usize, const CAP: usize>(
+    fn pick_bucket<T: ElemT, B: buckets::Bucket<T, K, CAP>, const K: usize, const CAP: usize>(
         layer: &B,
     ) -> (T, usize) {
         let i = size_of::<T>() * 8 - layer.len().leading_zeros() as usize;
@@ -186,16 +193,11 @@ pub trait MultiPivotStrategy<const P: usize> {
     const NUM_SAMPLES: usize;
     const MAX_SAMPLES: usize = 1;
 
-    fn pick_bucket<
-        T: Elem + ElemConstraint,
-        B: buckets::Bucket<T, K, CAP>,
-        const K: usize,
-        const CAP: usize,
-    >(
+    fn pick_bucket<T: ElemT, B: buckets::Bucket<T, K, CAP>, const K: usize, const CAP: usize>(
         layer: &B,
     ) -> ([T; P], [usize; P]);
 
-    fn pick<T: Elem + ElemConstraint>(layer: &Vec<T>) -> ([T; P], [usize; P]);
+    fn pick<T: ElemT>(layer: &Vec<T>) -> ([T; P], [usize; P]);
 }
 
 pub struct GeoMultiMedianOfM<const M: usize>;
@@ -203,12 +205,7 @@ impl<const P: usize, const M: usize> MultiPivotStrategy<P> for GeoMultiMedianOfM
     const NUM_PIVOTS: usize = 2usize.pow(P as u32 - 1) - 1;
     const NUM_SAMPLES: usize = M * 2usize.pow(P as u32 - 1) - 1;
 
-    fn pick_bucket<
-        T: Elem + ElemConstraint,
-        B: buckets::Bucket<T, K, CAP>,
-        const K: usize,
-        const CAP: usize,
-    >(
+    fn pick_bucket<T: ElemT, B: buckets::Bucket<T, K, CAP>, const K: usize, const CAP: usize>(
         layer: &B,
     ) -> ([T; P], [usize; P]) {
         let num_pivots: usize = <Self as MultiPivotStrategy<P>>::NUM_PIVOTS;
@@ -240,7 +237,7 @@ impl<const P: usize, const M: usize> MultiPivotStrategy<P> for GeoMultiMedianOfM
         (pivots, pivot_pos)
     }
 
-    fn pick<T: Elem + ElemConstraint>(layer: &Vec<T>) -> ([T; P], [usize; P]) {
+    fn pick<T: ElemT>(layer: &Vec<T>) -> ([T; P], [usize; P]) {
         let num_pivots: usize = <Self as MultiPivotStrategy<P>>::NUM_PIVOTS;
         let num_samples: usize = <Self as MultiPivotStrategy<P>>::NUM_SAMPLES;
 
@@ -276,12 +273,7 @@ impl<const P: usize, const M: usize> MultiPivotStrategy<P> for EqualMultiMedianO
     const NUM_PIVOTS: usize = P - 1;
     const NUM_SAMPLES: usize = P * (M + 1) - 1;
 
-    fn pick_bucket<
-        T: Elem + ElemConstraint,
-        B: buckets::Bucket<T, K, CAP>,
-        const K: usize,
-        const CAP: usize,
-    >(
+    fn pick_bucket<T: ElemT, B: buckets::Bucket<T, K, CAP>, const K: usize, const CAP: usize>(
         layer: &B,
     ) -> ([T; P], [usize; P]) {
         let num_pivots: usize = <Self as MultiPivotStrategy<P>>::NUM_PIVOTS;
@@ -312,7 +304,7 @@ impl<const P: usize, const M: usize> MultiPivotStrategy<P> for EqualMultiMedianO
         (pivots, pivot_pos)
     }
 
-    fn pick<T: Elem + ElemConstraint>(layer: &Vec<T>) -> ([T; P], [usize; P]) {
+    fn pick<T: ElemT>(layer: &Vec<T>) -> ([T; P], [usize; P]) {
         let num_pivots: usize = <Self as MultiPivotStrategy<P>>::NUM_PIVOTS;
         let num_samples: usize = <Self as MultiPivotStrategy<P>>::NUM_SAMPLES;
 

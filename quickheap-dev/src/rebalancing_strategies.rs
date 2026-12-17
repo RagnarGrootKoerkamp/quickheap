@@ -1,7 +1,5 @@
-use crate::{
-    Elem, ElemConstraint,
-    buckets::{Bucket, block_arena::BlockArena},
-};
+use crate::buckets::{Bucket, block_arena::BlockArena};
+use quickheap::ElemT;
 
 use fastrand;
 use std::ops::Sub;
@@ -39,7 +37,7 @@ impl<T: Ord, B: Bucket<T, K, CAP>, const K: usize, const CAP: usize>
 
 pub struct NaiveLogRebalancing<const THRESH: usize, const IT: usize>;
 impl<
-    T: Elem,
+    T: ElemT,
     B: Bucket<T, K, CAP>,
     const K: usize,
     const CAP: usize,
@@ -86,7 +84,7 @@ impl<
 
 pub struct PivotForgetting<const F: usize, const IT: usize>;
 impl<
-    T: Elem,
+    T: ElemT,
     B: Bucket<T, K, CAP>,
     const F: usize,
     const IT: usize,
@@ -132,12 +130,8 @@ impl<
 }
 
 pub struct ExponentialUpperBoundRebalancing {}
-impl<
-    T: Ord + ElemConstraint + Sub<Output = T>,
-    B: Bucket<T, K, CAP>,
-    const K: usize,
-    const CAP: usize,
-> RebalancingStrategy<T, B, K, CAP> for ExponentialUpperBoundRebalancing
+impl<T: ElemT + Sub<Output = T>, B: Bucket<T, K, CAP>, const K: usize, const CAP: usize>
+    RebalancingStrategy<T, B, K, CAP> for ExponentialUpperBoundRebalancing
 {
     const MAX_REBAL_ITERATIONS: usize = 1;
     const ALLOW_EMPTY_LAYERS: bool = true;
@@ -236,7 +230,7 @@ fn one_in(s: usize) -> bool {
 
 pub struct RandomizedRebalancing<const IT: usize> {}
 impl<
-    T: Ord + ElemConstraint + Sub<Output = T>,
+    T: ElemT + Sub<Output = T>,
     B: Bucket<T, K, CAP>,
     const IT: usize,
     const K: usize,
@@ -278,12 +272,8 @@ impl<
 }
 
 pub struct AlphaBalancedRebalancing {}
-impl<
-    T: Ord + ElemConstraint + Sub<Output = T>,
-    B: Bucket<T, K, CAP>,
-    const K: usize,
-    const CAP: usize,
-> RebalancingStrategy<T, B, K, CAP> for AlphaBalancedRebalancing
+impl<T: ElemT + Sub<Output = T>, B: Bucket<T, K, CAP>, const K: usize, const CAP: usize>
+    RebalancingStrategy<T, B, K, CAP> for AlphaBalancedRebalancing
 {
     const MAX_REBAL_ITERATIONS: usize = 1;
 

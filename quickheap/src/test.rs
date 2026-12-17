@@ -1,7 +1,7 @@
 use std::{cmp::Reverse, collections::BTreeSet};
 
 use crate::simd::SimdElem;
-use crate::{ElemT, KvSimdQuickHeap, SimdQuickHeap};
+use crate::{ElemT, KvSimdQuickHeap, SimdQuickHeap, engineered_quickheap::EngineeredSimdQuickHeap};
 
 /// Element-type capabilities needed by the generators.
 trait GenElem: ElemT + Copy + Ord + std::fmt::Debug {
@@ -141,6 +141,21 @@ trait TestHeap<T>: Sized {
 }
 
 impl<T: ElemT + GenElem + Default, S: SimdElem<T>> TestHeap<T> for SimdQuickHeap<T, S> {
+    fn new() -> Self {
+        Self::default()
+    }
+    fn push(&mut self, key: T) {
+        self.push(key);
+    }
+    fn pop(&mut self) -> Option<T> {
+        self.pop()
+    }
+    fn len(&self) -> usize {
+        self.len()
+    }
+}
+
+impl<T: ElemT + GenElem + Default, S: SimdElem<T>> TestHeap<T> for EngineeredSimdQuickHeap<T, S> {
     fn new() -> Self {
         Self::default()
     }
@@ -342,6 +357,11 @@ macro_rules! all_tests {
         mod kv {
             use super::*;
             heap_tests!($elem, CheckedKv<$elem, $simd>, $l);
+        }
+
+        mod engineered_key_only {
+            use super::*;
+            heap_tests!($elem, EngineeredSimdQuickHeap<$elem, $simd>, $l);
         }
     };
 }

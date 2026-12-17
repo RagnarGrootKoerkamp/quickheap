@@ -45,6 +45,8 @@ mod simd_buckets;
 
 use std::fmt::Debug;
 
+use quickheap::ElemT;
+
 #[cfg(test)]
 mod test;
 
@@ -75,49 +77,6 @@ use crate::{buckets::block_arena::BlockArena, pivot_strategies::RandomPivot};
 
 use std::ops::Sub;
 
-/// Wrapper around `Copy + Ord`.
-pub trait Elem: Copy + Ord {}
-impl<T: Copy + Ord> Elem for T {}
-
-pub trait ElemConstraint {
-    fn one() -> Self;
-    fn dec(&self) -> Self;
-    fn minimum() -> Self;
-    fn maximum() -> Self;
-    fn to_usize(&self) -> usize;
-}
-
-macro_rules! impl_elem_constraint {
-    ($t: ty) => {
-        impl ElemConstraint for $t {
-            fn one() -> Self {
-                1
-            }
-
-            fn minimum() -> Self {
-                <$t>::MIN
-            }
-
-            fn maximum() -> Self {
-                <$t>::MAX
-            }
-
-            fn dec(&self) -> Self {
-                self.saturating_sub(1)
-            }
-
-            fn to_usize(&self) -> usize {
-                *self as usize
-            }
-        }
-    };
-}
-
-impl_elem_constraint!(i32);
-impl_elem_constraint!(i64);
-impl_elem_constraint!(u32);
-impl_elem_constraint!(u64);
-
 /// The full SimdQuickHeap implementation, with all configuration parameters.
 ///
 /// - `T`: the element type.
@@ -126,7 +85,7 @@ impl_elem_constraint!(u64);
 /// - `N`: partition until the bottom layer is <N. Default `16`.
 /// - `SORT`: whether to keep the bottom layer sorted. Default `true`.
 pub struct ConfigurableSimdQuickHeap<
-    T: Elem,
+    T: ElemT,
     B: buckets::Bucket<T, K, CAP>,
     PART: Partition<T, B>,
     S: simd::SimdElem<T> = Simd,
@@ -179,7 +138,7 @@ pub struct ConfigurableSimdQuickHeap<
 
 /// Return a default instance with plenty (128) layers of empty buckets.
 impl<
-    T: Elem + Debug + Default + Sub<Output = T> + ElemConstraint,
+    T: ElemT + Default + Sub<Output = T>,
     B: buckets::Bucket<T, K, CAP>,
     PART: Partition<T, B>,
     S: simd::SimdElem<T>,
@@ -233,7 +192,7 @@ impl<
 }
 
 impl<
-    T: Elem + Debug + Default + Sub<Output = T> + ElemConstraint,
+    T: ElemT + Default + Sub<Output = T>,
     B: buckets::Bucket<T, K, CAP>,
     PART: Partition<T, B> + MultiPartition<T, B>,
     S: simd::SimdElem<T>,

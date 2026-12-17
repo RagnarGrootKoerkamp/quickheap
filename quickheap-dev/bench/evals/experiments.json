@@ -1,5 +1,192 @@
 [
   {
+    "name": "multi_partitions",
+    "heap_mappings":
+      {
+        "vec_partition": "Repeated Dual Partition",
+        "multi_partition": "4-way Partitioning",
+        "radix_partition": "4-way Radix Partitioning"
+      },
+    "heap_colors": {
+      "vec_partition": "xkcd:greenish blue",
+      "radix_partition": "xkcd:brown"
+    },
+    "metric_mappings": {"nano_seconds": "ns/op", "cache_misses": "Cache Misses"},
+    "plot_backends": ["Avx512", "Neon"],
+    "plot_by": ["nano_seconds", "cache_misses"],
+    "plot_types": ["i64"],
+    "table_n": [1024, 524288, 1048576, 16777216],
+    "table_type": "i64",
+    "table_workload": ["MultiPartition"],
+    "table_backend": ["Avx512", "Avx2", "Neon"],
+    "table_cols": ["nano_seconds", "cache_misses"],
+    "machines": {"avx": "hellman", "neon": ["macbook"]},
+    "show_speedup": true,
+    "speedup_metric": "nano_seconds"
+  },
+  {
+    "name": "partitions",
+    "heap_mappings":
+      {
+        "vec_partition": "SQH",
+        "radix_partition": "Dual Radix Partition"
+      },
+    "heap_colors": {
+      "vec_partition": "xkcd:greenish blue",
+      "radix_partition": "xkcd:brown"
+    },
+    "metric_mappings": {"nano_seconds": "ns/op"},
+    "plot_by": ["nano_seconds"],
+    "plot_types": ["i64"],
+    "table_n": [1024, 1048576, 16777216],
+    "table_type": "i64",
+    "table_workload": ["OnlyPartition"],
+    "table_backend": ["Avx512", "Avx2", "Neon"],
+    "plot_backends": ["Avx512", "Neon"],
+    "table_cols": ["nano_seconds"],
+    "machines": {"avx": "hellman", "neon": ["macbook"]},
+    "show_speedup": true,
+    "speedup_metric": "nano_seconds"
+  },
+  {
+    "name": "multiway",
+    "heap_mappings":
+      {
+        "SimdQuickHeap": "SQH",
+        "ConfigurableSimdQuickHeap<Vec,FlatPartitioning,MedianOfM<3>,EqualMultiMedianOfM<2>,NoRebalancing,16,0,0,true,false,2,0>": "SQH",
+        "MultiSimdQuickHeap<4,2048>": "4-way MultiSQH",
+        "MultiSimdQuickHeap<5,2048>": "5-way MultiSQH"
+      },
+    "heap_colors": {
+      "SimdQuickHeap": "xkcd:greenish blue"
+    },
+    "metric_mappings": {"nano_seconds": "ns/op", "median_layers": "# Layers"},
+    "plot_by": ["nano_seconds"],
+    "plot_types": ["i64"],
+    "table_n": 33554432,
+    "table_type": "i64",
+    "table_workload": ["MonotoneConstantSize"],
+    "plot_backends": ["Avx512", "Neon"],
+    "table_backend": ["Avx512", "Avx2", "Neon"],
+    "table_cols": ["nano_seconds", "inst_per_op"],
+    "stats_table": {"cols": ["median_layers"]},
+    "machines": {"avx": "hellman", "neon": ["macbook"]},
+    "show_speedup": true,
+    "speedup_metric": "nano_seconds"
+  },
+  {
+    "name": "radix",
+    "heap_mappings":
+      {
+        "SimdQuickHeap": "SimdQuickHeap",
+        "ConfigurableSimdQuickHeap<Vec,FlatPartitioning,MedianOfM<3>,EqualMultiMedianOfM<2>,NoRebalancing,16,0,0,true,false,2,0>": "SQH",
+        "RadixSimdQuickHeap<1,0>": "Dual Radix SQH",
+        "RadixSimdQuickHeap<2,2048>": "Radix SQH <2,2048>"
+      },
+    "heap_colors": {
+      "SimdQuickHeap": "xkcd:greenish blue",
+      "RadixSimdQuickHeap<1,0>": "xkcd:pale brown",
+      "RadixSimdQuickHeap<2,2048>": "xkcd:brown"
+    },
+    "metric_mappings": {"nano_seconds": "ns/op", "median_layers": "# Layers"},
+    "plot_by": ["nano_seconds"],
+    "plot_types": ["i64"],
+    "plot_backends": ["Avx512", "Neon"],
+    "table_n": 33554432,
+    "table_type": "i64",
+    "table_workload": ["MonotoneConstantSize"],
+    "table_backend": ["Avx512", "Avx2", "Neon"],
+    "table_cols": ["nano_seconds"],
+    "stats_table": {"cols": ["median_layers"]},
+    "machines": {"avx": "hellman", "neon": ["macbook"]},
+    "show_speedup": true,
+    "speedup_metric": "nano_seconds"
+  },
+  {
+    "name": "decrease_key",
+    "baseline": "KvSimdQuickHeap<SimpleDK>",
+    "heap_mappings": {
+      "KvSimdQuickHeap<SimpleDK>": "SimpleDK",
+      "KvSimdQuickHeap<DelTokenSort>": "DelTokenSort",
+      "KvSimdQuickHeap<DelTokenHash>": "DelTokenHash"
+    },
+    "heap_colors": {
+      "KvSimdQuickHeap<SimpleDK>": "xkcd:dark turquoise",
+      "KvSimdQuickHeap<DelTokenSort>": "xkcd:dark tan",
+      "KvSimdQuickHeap<DelTokenHash>": "xkcd:olive drab"
+    },
+    "table_instances": ["NY", "USA", "GER", "rhg_22"],
+      "table_cols": ["nano_seconds", "bytes_per_elem", "cache_misses_l2"],
+      "table_backend": ["Avx2", "Avx512"],
+      "show_speedup": true,
+      "speedup_metric": "nano_seconds",
+      "metric_mappings": {
+        "nano_seconds": "ns/(push + pop)",
+        "cache_misses_l2": "Cache Misses",
+        "branch_misses": "Branch Misses",
+        "bytes_per_elem": "Bytes per Vertex"
+    },
+    "instance_order": [],
+    "geomean": false,
+    "plot_backends": ["Avx512"]
+  },
+  {
+    "name": "competitors",
+    "heap_mappings": {
+      "BinaryHeap<core::cmp::Reverse>": "BinaryHeap",
+      "ScalarQuickHeap<3,false,LinearScan>": "ScalarQuickHeap",
+      "ScalarQuickHeap<3,false,Hybrid,true>": "FastScalarQuickHeap",
+      "DaryHeap": "Orx8aryHeap",
+      "WeakHeap<core::cmp::Reverse>": "WeakHeap"
+    },
+    "heap_colors": {
+      "SimdQuickHeap": "xkcd:greenish blue",
+      "ScalarQuickHeap<3,false,LinearScan>": "xkcd:slate",
+      "ScalarQuickHeap<3,false,Hybrid,true>": "xkcd:darkish green",
+      "OriginalQuickHeap": "xkcd:purple",
+      "RadixHeap": "xkcd:brown",
+      "S3qHeap": "xkcd:pale mauve",
+      "BinaryHeap<core::cmp::Reverse>": "xkcd:dark pink",
+      "DaryHeap": "xkcd:darkish red",
+      "WeakHeap<core::cmp::Reverse>": "xkcd:ochre",
+      "SequenceHeap": "xkcd:tea green"
+    },
+    "metric_mappings": {"nano_seconds": "ns/op", "cache_misses_l2": "Cache Misses", "branch_misses": "Branch Misses"},
+    "plot_by": ["nano_seconds"],
+    "plot_types": ["i32", "i64"],
+    "table_n": 4194304,
+    "table_type": "i64",
+    "table_workload": "MonotoneConstantSize",
+    "machines": {"avx": "hellman", "neon": "macbook"},
+    "table_backend": ["Avx2", "Avx512", "Neon"],
+    "table_cols": ["nano_seconds", "cache_misses_l2", "branch_misses"],
+    "show_speedup": false,
+    "speedup_metric": "nano_seconds"
+  },
+  {
+    "name": "simd_qh",
+    "heap_mappings":
+      {
+        "SimdQuickHeap": "SimdQuickHeap",
+        "ScalarQuickHeap<3,false,Hybrid,true>": "FastScalarQuickHeap"
+      },
+    "heap_colors": {
+      "SimdQuickHeap": "xkcd:greenish blue",
+      "ScalarQuickHeap<3,false,Hybrid,true>": "xkcd:darkish green"
+    },
+    "metric_mappings": {"nano_seconds": "ns/op"},
+    "plot_by": ["nano_seconds"],
+    "plot_types": ["i64"],
+    "table_n": 16777216,
+    "table_type": "i64",
+    "table_workload": "MonotoneConstantSize",
+    "table_backend": ["Avx512", "Avx2", "Neon"],
+    "table_cols": ["nano_seconds"],
+    "machines": {"avx": "hellman", "neon": ["macbook"]},
+    "show_speedup": false,
+    "speedup_metric": "nano_seconds"
+  },
+  {
     "name": "pivots",
     "heap_mappings":
       {
@@ -25,27 +212,6 @@
     "table_backend": ["Avx512", "Avx2", "Neon"],
     "table_cols": ["nano_seconds", "branch_misses"],
     "show_speedup": true,
-    "speedup_metric": "nano_seconds"
-  },
-  {
-    "name": "simd_qh",
-    "heap_mappings":
-      {
-        "SimdQuickHeap": "SimdQuickHeap"
-      },
-    "heap_colors": {
-      "SimdQuickHeap": "xkcd:greenish blue"
-    },
-    "metric_mappings": {"nano_seconds": "ns/op"},
-    "plot_by": ["nano_seconds"],
-    "plot_types": ["i64"],
-    "table_n": 16777216,
-    "table_type": "i64",
-    "table_workload": "MonotoneConstantSize",
-    "table_backend": ["Avx512", "Avx2", "Neon (macbook)", "Neon (iverson)"],
-    "table_cols": ["nano_seconds"],
-    "machines": {"avx": "hellman", "neon": ["iverson", "macbook"]},
-    "show_speedup": false,
     "speedup_metric": "nano_seconds"
   },
   {
@@ -83,9 +249,13 @@
       "SimdQuickHeap": "xkcd:greenish blue",
       "EqualThreeWaySimdQuickHeap": "xkcd:grapefruit"
     },
+    "table_instances": ["NY", "USA", "GER", "rhg_22"],
+    "table_cols": ["nano_seconds"],
+    "table_backend": ["Avx512"],
     "instance_order": [],
+    "show_speedup": true,
     "geomean": false,
-    "plot_backends": ["Avx512", "Avx2"]
+    "plot_backends": ["Avx2", "Avx512"]
   },
   {
     "name": "equal_buckets",
@@ -103,7 +273,7 @@
       "EqualThreeWaySimdQuickHeap": "xkcd:grapefruit"
     },
     "machines": {"avx": "hellman", "neon": "macbook"},
-    "metric_mappings": {"nano_seconds": "ns/op", "median_layers": "# Layers", "num_partitions": "# Partitions", "total_partitioned_elems": "# Partitioned Elems", "equal_buckets": "# Equal Buckets", "cache_misses_l2": "Cache Misses", "branch_misses": "Branch Misses"},
+    "metric_mappings": {"nano_seconds": "ns/op", "median_layers": "# Layers", "num_partitions": "# Partitions", "total_partitioned_elems": "# Partitioned Elems", "equal_buckets": "# Equal Buckets", "cache_misses_l2": "Cache Misses", "branch_misses": "Branch Misses", "branches": "Branches"},
     "plot_by": ["nano_seconds"],
     "plot_backends": ["Avx512", "Neon"],
     "plot_types": ["i64"],
@@ -116,27 +286,6 @@
     "stats_table": {
       "cols": ["median_layers", "num_partitions", "total_partitioned_elems", "equal_buckets"]
     },
-    "show_speedup": true,
-    "speedup_metric": "nano_seconds"
-  },
-  {
-    "name": "equal_partitions",
-    "heap_mappings":
-      {
-      },
-    "heap_colors": {
-      "PartitionRandom": "xkcd:pink",
-      "PartitionOnlyEqual": "xkcd:magenta"
-    },
-    "metric_mappings": {"nano_seconds": "ns/elem"},
-    "plot_by": ["nano_seconds"],
-    "plot_backends": ["Avx2", "Avx512", "Neon"],
-    "plot_types": ["i64"],
-    "table_n": 16777216,
-    "table_type": "i64",
-    "table_workload": ["Partition"],
-    "table_backend": ["Avx512", "Avx2", "Neon"],
-    "table_cols": ["nano_seconds"],
     "show_speedup": true,
     "speedup_metric": "nano_seconds"
   },
@@ -178,9 +327,10 @@
     "heap_colors": {
       "SimdQuickHeap": "xkcd:greenish blue"
     },
+    "exclude_heap": ["ConfigurableSimdQuickHeap<ListBlockBucket<240,256>,BlockedPartitioning<240,256>,MedianOfM<3>,EqualMultiMedianOfM<2>,ExponentialUpperBoundRebalancing,16,240,256,true,false,2,0>"],
     "metric_mappings": {"nano_seconds": "ns/op", "median_layers": "# Layers", "total_partitioned_elems": "# Partitioned Elems"},
     "plot_by": ["nano_seconds"],
-    "plot_backends": ["Avx512", "Avx2", "Neon"],
+    "plot_backends": ["Avx512", "Neon"],
     "plot_types": ["i64"],
     "table_n": 16777216,
     "machines": {"avx": "hellman", "neon": "macbook"},
@@ -262,11 +412,11 @@
       "SimdQuickHeap": "xkcd:greenish blue"
     },
     "table_instances": ["NY", "USA", "GER", "rhg_22"],
-      "table_cols": ["nano_seconds", "bytes_per_elem", "cache_misses_l2"],
-      "table_backend": ["Avx2", "Avx512"],
-      "show_speedup": true,
-      "speedup_metric": "nano_seconds",
-      "metric_mappings": {
+    "table_cols": ["nano_seconds", "cache_misses_l2", "ipc"],
+    "table_backend": ["Avx2", "Avx512"],
+    "show_speedup": true,
+    "speedup_metric": "nano_seconds",
+    "metric_mappings": {
         "nano_seconds": "ns/(push + pop)",
         "cache_misses_l2": "Cache Misses",
         "branch_misses": "Branch Misses",
@@ -277,32 +427,24 @@
     "plot_backends": ["Avx512"]
   },
   {
-    "name": "decrease_key",
-    "baseline": "KvSimdQuickHeap<SimpleDKVec>",
-    "heap_mappings": {
-      "KvSimdQuickHeap<SimpleDK>": "SimpleDK",
-      "KvSimdQuickHeap<SimpleDKVec>": "SimpleDKVec",
-      "KvSimdQuickHeap<DelTokenSort>": "DelTokenSort",
-      "KvSimdQuickHeap<DelTokenHash>": "DelTokenHash"
-    },
+    "name": "eng_qh",
+    "heap_mappings":
+      {
+      },
     "heap_colors": {
-      "KvSimdQuickHeap<SimpleDK>": "xkcd:dark turquoise",
-      "KvSimdQuickHeap<DelTokenSort>": "xkcd:dark tan",
-      "KvSimdQuickHeap<DelTokenHash>": "xkcd:olive drab"
+      "SimdQuickHeap": "xkcd:greenish blue"
     },
-    "table_instances": ["NY", "USA", "GER", "rhg_22"],
-      "table_cols": ["nano_seconds", "bytes_per_elem", "cache_misses_l2"],
-      "table_backend": ["Avx2", "Avx512"],
-      "show_speedup": true,
-      "speedup_metric": "nano_seconds",
-      "metric_mappings": {
-        "nano_seconds": "ns/(push + pop)",
-        "cache_misses_l2": "Cache Misses",
-        "branch_misses": "Branch Misses",
-        "bytes_per_elem": "Bytes per Vertex"
-    },
-    "instance_order": [],
-    "geomean": false,
-    "plot_backends": ["Avx512"]
+    "metric_mappings": {"nano_seconds": "ns/op"},
+    "plot_by": ["nano_seconds"],
+    "plot_backends": ["Neon"],
+    "plot_types": ["i64"],
+    "table_n": 16777216,
+    "table_type": "i64",
+    "table_workload": ["MonotoneConstantSize", "MostlyPushDecreasing"],
+    "table_backend": ["Neon"],
+    "table_cols": ["nano_seconds"],
+    "machines": {"avx": "hellman", "neon": ["macbook"]},
+    "show_speedup": true,
+    "speedup_metric": "nano_seconds"
   }
 ]

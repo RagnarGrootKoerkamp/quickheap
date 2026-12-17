@@ -3,51 +3,8 @@
 //! Implementation of the `SmallSortSimdQuickHeap`.
 //!
 
-#[inline(always)]
-fn cswap<T: ElemConstraint + Copy + Ord>(a: &mut [T], i: usize, j: usize) {
-    let (x, y) = (a[i], a[j]);
-    a[i] = x.max(y);
-    a[j] = x.min(y);
-}
-
-#[inline(always)]
-fn sort_network<T: ElemConstraint + Copy + Ord, const N: usize>(a: &mut [T; N]) {
-    let mut p = 1;
-    while p < N {
-        let mut k = p;
-        while k >= 1 {
-            let mut j = k % p;
-            while j + k < N {
-                for i in 0..k.min(N - j - k) {
-                    if (i + j) / (2 * p) == (i + j + k) / (2 * p) {
-                        cswap(a, i + j, i + j + k);
-                    }
-                }
-                j += 2 * k;
-            }
-            k /= 2;
-        }
-        p *= 2;
-    }
-}
-
-pub fn sort_small<T: Copy + Ord + ElemConstraint>(buf: &mut [T]) {
-    let n = buf.len();
-    debug_assert!(n <= 16);
-    if n <= 1 {
-        return;
-    }
-    let mut tmp = [T::minimum(); 16];
-    tmp[..n].copy_from_slice(buf);
-    match n {
-        2..=4 => sort_network::<T, 4>((&mut tmp[..4]).try_into().unwrap()),
-        5..=8 => sort_network::<T, 8>((&mut tmp[..8]).try_into().unwrap()),
-        _ => sort_network::<T, 16>(&mut tmp),
-    }
-    buf.copy_from_slice(&tmp[..n]);
-}
-
 use quickheap::ElemT;
+use quickheap::merge_sort_network;
 
 use std::fmt::Debug;
 use std::marker::PhantomData;
@@ -57,9 +14,9 @@ use quickheap::simd;
 
 use simd::SPLIT_PIVOTS_CUR_AND_NEXT;
 
-use crate::ElemConstraint;
 use crate::pivot_strategies::EqualMultiMedianOfM;
 use crate::pivot_strategies::MultiPivotStrategy;
+use crate::sort_network_quickheap;
 #[cfg(feature = "layer_stats")]
 use crate::stats;
 
@@ -105,9 +62,7 @@ impl<T: ElemT + Default, S: simd::SimdElem<T>> Default for SmallSortSimdQuickHea
     }
 }
 
-impl<T: ElemConstraint + ElemT + Default + Debug, S: simd::SimdElem<T>>
-    SmallSortSimdQuickHeap<T, S>
-{
+impl<T: ElemT + Default + Debug, S: simd::SimdElem<T>> SmallSortSimdQuickHeap<T, S> {
     const N: usize = LOWEST_LAYER_SIZE;
 
     /// Return the total capacity over all buckets.
@@ -171,7 +126,7 @@ impl<T: ElemConstraint + ElemT + Default + Debug, S: simd::SimdElem<T>>
 
             // Sort final layer decreasing.
             let layer = &mut self.buckets[self.pivots.len()];
-            sort_small(layer);
+            merge_sort_network::sort_small(layer);
         }
 
         // Find and extract the minimum.
@@ -187,7 +142,7 @@ impl<T: ElemConstraint + ElemT + Default + Debug, S: simd::SimdElem<T>>
             // Sort the new final layer decreasing if it's already small.
             if self.buckets[self.pivots.len()].len() <= Self::N {
                 let layer = &mut self.buckets[self.pivots.len()];
-                sort_small(layer);
+                merge_sort_network::sort_small(layer);
             }
         }
 

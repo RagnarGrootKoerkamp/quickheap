@@ -39,6 +39,7 @@ use quickheap::{
     decrease_key::{
         DelTokenCountingBloom, DelTokenHash, DelTokenSort, NoDecreaseKey, SimpleDK, SimpleDKVec,
     },
+    engineered_quickheap::EngineeredSimdQuickHeap,
 };
 use quickheap_dev::ConfigurableSimdQuickHeap;
 use quickheap_dev::EqualSimdQuickHeap;
@@ -535,6 +536,8 @@ pub enum HeapFamily {
     ConfigSimdQH,
     // Baseline Scalar
     ScalarQHFast,
+    // Engineered SQH
+    EngineeredSimdQH,
 
     // Pure SimdQH variants
     RadixSimdQH,
@@ -782,6 +785,12 @@ fn simd_qh() {
             config_radix: ConfigMulti::empty(),
             config_multi: ConfigMulti::empty(),
         },
+        HeapConfig {
+            family: HeapFamily::EngineeredSimdQH,
+            config_simd: ConfigSimdQH::empty(),
+            config_radix: ConfigMulti::empty(),
+            config_multi: ConfigMulti::empty(),
+        },
     ];
 
     let nano_timer = AnyMeasurement::F64(Box::new(NanoTimer::new()));
@@ -792,6 +801,38 @@ fn simd_qh() {
         ns: (10..=24).step_by(2).map(|i| (2usize).pow(i)).collect(),
         heaps: heap_config,
         workloads: vec![Work::MonotoneCS],
+        types: vec![Type::I64],
+        metrics: vec![nano_timer],
+    };
+
+    run(&mut e);
+}
+
+#[cfg(feature = "eng_qh")]
+fn eng_qh() {
+    let heap_config = vec![
+        HeapConfig {
+            family: HeapFamily::SimdQH,
+            config_simd: ConfigSimdQH::empty(),
+            config_radix: ConfigMulti::empty(),
+            config_multi: ConfigMulti::empty(),
+        },
+        HeapConfig {
+            family: HeapFamily::EngineeredSimdQH,
+            config_simd: ConfigSimdQH::empty(),
+            config_radix: ConfigMulti::empty(),
+            config_multi: ConfigMulti::empty(),
+        },
+    ];
+
+    let nano_timer = AnyMeasurement::F64(Box::new(NanoTimer::new()));
+
+    let mut e = Experiment {
+        name: "EngineeredSimdQuickHeap".to_string(),
+        output_name: "eng_qh".to_string(),
+        ns: (10..=25).step_by(1).map(|i| (2usize).pow(i)).collect(),
+        heaps: heap_config,
+        workloads: vec![Work::MonotoneCS, Work::MostlyPushDecreasing],
         types: vec![Type::I64],
         metrics: vec![nano_timer],
     };
@@ -2117,6 +2158,7 @@ fn sanitize(s: String) -> String {
         .replace("three_way_quickheap::", "")
         .replace("equal_quickheap::", "")
         .replace("rebal_quickheap::", "")
+        .replace("engineered_quickheap::", "")
         .replace("pivots::", "")
         .replace("multi_quickheap::", "")
         .replace("s3q::", "")
@@ -2805,6 +2847,9 @@ macro_rules! dispatch_heap {
                     #[cfg(feature = "pivots")]
                     run_config::<$t, $simd, SimdQuickHeap<$t, $simd, LayerSizeDependentPivot>, $w>($e, $writer);
                 }
+                HeapFamily::EngineeredSimdQH => {
+                    run_config::<$t, $simd, EngineeredSimdQuickHeap<$t, $simd>, $w>($e, $writer);
+                }
                 HeapFamily::ConfigSimdQH => {
                     dispatch_config_simdqh!($e, $t, $w, $simd, h.config_simd, $writer)
                 }
@@ -2959,6 +3004,9 @@ fn main() {
     #[cfg(feature = "simd_qh")]
     simd_qh();
 
+    #[cfg(feature = "eng_qh")]
+    eng_qh();
+
     #[cfg(feature = "scalar_qh")]
     scalar_qh();
 
@@ -3007,6 +3055,11 @@ fn build_writer(name: &str) -> BufWriter<File> {
     #[cfg(feature = "floyd")]
     {
         machine = "floyd/";
+    }
+
+    #[cfg(feature = "macbook")]
+    {
+        machine = "macbook/";
     }
 
     #[cfg(feature = "iverson")]

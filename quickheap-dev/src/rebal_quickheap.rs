@@ -8,8 +8,6 @@ use std::ops::Sub;
 
 use quickheap::ElemT;
 
-use crate::{Elem, ElemConstraint};
-
 use std::fmt::Debug;
 use std::marker::PhantomData;
 
@@ -18,8 +16,6 @@ use quickheap::simd;
 
 use simd::SPLIT_PIVOTS_CUR_AND_NEXT;
 
-use crate::pivot_strategies::EqualMultiMedianOfM;
-use crate::pivot_strategies::MultiPivotStrategy;
 #[cfg(feature = "layer_stats")]
 use crate::stats;
 
@@ -74,11 +70,8 @@ impl<T: ElemT + Default, S: simd::SimdElem<T>, R: VecRebalancingStrategy<T>> Def
     }
 }
 
-impl<
-    T: ElemConstraint + ElemT + Default + Debug,
-    S: simd::SimdElem<T>,
-    R: VecRebalancingStrategy<T>,
-> RebalSimdQuickHeap<T, S, R>
+impl<T: ElemT + Default, S: simd::SimdElem<T>, R: VecRebalancingStrategy<T>>
+    RebalSimdQuickHeap<T, S, R>
 {
     const N: usize = LOWEST_LAYER_SIZE;
 
@@ -254,7 +247,7 @@ fn one_in(s: usize) -> bool {
 }
 
 pub struct VecRandomizedRebalancing<const IT: usize> {}
-impl<T: Ord + ElemConstraint + Sub<Output = T>, const IT: usize> VecRebalancingStrategy<T>
+impl<T: ElemT + Sub<Output = T>, const IT: usize> VecRebalancingStrategy<T>
     for VecRandomizedRebalancing<IT>
 {
     const MAX_REBAL_ITERATIONS: usize = IT;
@@ -286,7 +279,7 @@ impl<T: Ord + ElemConstraint + Sub<Output = T>, const IT: usize> VecRebalancingS
 }
 
 pub struct VecPivotForgetting<const F: usize, const IT: usize>;
-impl<T: Elem, const F: usize, const IT: usize> VecRebalancingStrategy<T>
+impl<T: ElemT, const F: usize, const IT: usize> VecRebalancingStrategy<T>
     for VecPivotForgetting<F, IT>
 {
     const MAX_REBAL_ITERATIONS: usize = IT;

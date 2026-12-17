@@ -4,14 +4,14 @@ use quickheap::{ElemT, KvSimdQuickHeap, pivots::VecPivotStrategy};
 
 use quickheap_dev::rebal_quickheap::VecRebalancingStrategy;
 use quickheap_dev::{
-    ElemConstraint, EqualSimdQuickHeap, EqualThreeWaySimdQuickHeap, LazySimdQuickHeap,
-    MultiSimdQuickHeap, RadixSimdQuickHeap, RebalSimdQuickHeap, SmallSortSimdQuickHeap,
+    EqualSimdQuickHeap, EqualThreeWaySimdQuickHeap, LazySimdQuickHeap, MultiSimdQuickHeap,
+    RadixSimdQuickHeap, RebalSimdQuickHeap, SmallSortSimdQuickHeap,
 };
 
 use crate::{Heap, KvHeap, impls::NoHeap, workloads};
 
 impl<
-    T: ElemT + workloads::Elem + Default + std::ops::Sub<Output = T> + ElemConstraint,
+    T: ElemT + workloads::Elem + Default + std::ops::Sub<Output = T>,
     B: quickheap_dev::buckets::Bucket<T, K, CAP>,
     PART: Partition<T, B> + MultiPartition<T, B>,
     S: quickheap::simd::SimdElem<T>,
@@ -65,6 +65,29 @@ impl<
 
 impl<T: ElemT + workloads::Elem + Default, S: quickheap::simd::SimdElem<T>, P: VecPivotStrategy<T>>
     Heap<T> for quickheap::SimdQuickHeap<T, S, P>
+{
+    type CountedType = workloads::CountComparisons<T>;
+    type CountedHeap = NoHeap;
+
+    fn default() -> Self {
+        Default::default()
+    }
+
+    fn push(&mut self, t: T) {
+        self.push(t)
+    }
+
+    fn pop(&mut self) -> Option<T> {
+        self.pop()
+    }
+
+    fn capacity(&self) -> usize {
+        self.capacity()
+    }
+}
+
+impl<T: ElemT + workloads::Elem + Default, S: quickheap::simd::SimdElem<T>> Heap<T>
+    for quickheap::engineered_quickheap::EngineeredSimdQuickHeap<T, S>
 {
     type CountedType = workloads::CountComparisons<T>;
     type CountedHeap = NoHeap;
@@ -201,7 +224,7 @@ impl<
 }
 
 impl<
-    T: ElemConstraint + ElemT + workloads::Elem + Default,
+    T: ElemT + workloads::Elem + Default,
     S: quickheap::simd::SimdElem<T>,
     const P: usize,
     const L: usize,
@@ -227,7 +250,7 @@ impl<
     }
 }
 
-impl<T: ElemConstraint + ElemT + workloads::Elem + Default, S: quickheap::simd::SimdElem<T>> Heap<T>
+impl<T: ElemT + workloads::Elem + Default, S: quickheap::simd::SimdElem<T>> Heap<T>
     for EqualSimdQuickHeap<T, S>
 {
     type CountedType = workloads::CountComparisons<T>;
@@ -250,11 +273,8 @@ impl<T: ElemConstraint + ElemT + workloads::Elem + Default, S: quickheap::simd::
     }
 }
 
-impl<
-    T: ElemConstraint + ElemT + workloads::Elem + Default,
-    S: quickheap::simd::SimdElem<T>,
-    const MASK: bool,
-> Heap<T> for EqualThreeWaySimdQuickHeap<T, S, MASK>
+impl<T: ElemT + workloads::Elem + Default, S: quickheap::simd::SimdElem<T>, const MASK: bool>
+    Heap<T> for EqualThreeWaySimdQuickHeap<T, S, MASK>
 {
     type CountedType = workloads::CountComparisons<T>;
     type CountedHeap = NoHeap;
@@ -276,7 +296,7 @@ impl<
     }
 }
 
-impl<T: ElemConstraint + ElemT + workloads::Elem + Default, S: quickheap::simd::SimdElem<T>> Heap<T>
+impl<T: ElemT + workloads::Elem + Default, S: quickheap::simd::SimdElem<T>> Heap<T>
     for LazySimdQuickHeap<T, S>
 {
     type CountedType = workloads::CountComparisons<T>;
@@ -299,7 +319,7 @@ impl<T: ElemConstraint + ElemT + workloads::Elem + Default, S: quickheap::simd::
     }
 }
 
-impl<T: ElemConstraint + ElemT + workloads::Elem + Default, S: quickheap::simd::SimdElem<T>> Heap<T>
+impl<T: ElemT + workloads::Elem + Default, S: quickheap::simd::SimdElem<T>> Heap<T>
     for SmallSortSimdQuickHeap<T, S>
 {
     type CountedType = workloads::CountComparisons<T>;
@@ -323,7 +343,7 @@ impl<T: ElemConstraint + ElemT + workloads::Elem + Default, S: quickheap::simd::
 }
 
 impl<
-    T: ElemConstraint + ElemT + workloads::Elem + Default,
+    T: ElemT + workloads::Elem + Default,
     S: quickheap::simd::SimdElem<T>,
     R: VecRebalancingStrategy<T>,
 > Heap<T> for RebalSimdQuickHeap<T, S, R>

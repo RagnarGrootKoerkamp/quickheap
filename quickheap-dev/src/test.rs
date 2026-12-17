@@ -7,8 +7,8 @@ use quickheap::{
 };
 
 use crate::{
-    ConfigurableSimdQuickHeap, ElemConstraint, EqualSimdQuickHeap, EqualThreeWaySimdQuickHeap,
-    LazySimdQuickHeap, RebalSimdQuickHeap, SimdElem, SmallSortSimdQuickHeap,
+    ConfigurableSimdQuickHeap, EqualSimdQuickHeap, EqualThreeWaySimdQuickHeap, LazySimdQuickHeap,
+    RebalSimdQuickHeap, SimdElem, SmallSortSimdQuickHeap,
     buckets::{
         block_partitioning::{BlockedPartitioning, FlatPartitioning},
         list_block_bucket::ListBlockBucket,
@@ -153,7 +153,7 @@ impl<T: GenElem> Generator<T> for MostlyMinGen {
 
 fn heapsort_with_gen<T, S, G, const L: usize>()
 where
-    T: ElemT + GenElem + Default + Sub<Output = T> + ElemConstraint,
+    T: ElemT + GenElem + Default + Sub<Output = T>,
     S: SimdElem<T>,
     G: Generator<T>,
 {
@@ -213,7 +213,7 @@ where
 
 fn wiggle_with_gen<T, S, G, const L: usize>()
 where
-    T: ElemT + GenElem + Default + Sub<Output = T> + ElemConstraint,
+    T: ElemT + GenElem + Default + Sub<Output = T>,
     S: SimdElem<T>,
     G: Generator<T>,
 {

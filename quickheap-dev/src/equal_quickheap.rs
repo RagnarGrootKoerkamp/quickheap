@@ -18,8 +18,6 @@ use simd::SimdElem;
 
 use crate::stats;
 
-use crate::ElemConstraint;
-
 /* Constants for development testing */
 const SIMD_INSERT: bool = false;
 const LOWEST_LAYER_SIZE: usize = 16;
@@ -77,7 +75,7 @@ impl<T: ElemT + Default, S: simd::SimdElem<T>> Default for EqualSimdQuickHeap<T,
     }
 }
 
-impl<T: ElemConstraint + ElemT + Default + Debug, S: simd::SimdElem<T>> EqualSimdQuickHeap<T, S> {
+impl<T: ElemT + Default, S: simd::SimdElem<T>> EqualSimdQuickHeap<T, S> {
     const N: usize = LOWEST_LAYER_SIZE;
 
     /// Return the total capacity over all buckets.

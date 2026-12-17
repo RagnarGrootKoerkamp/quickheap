@@ -18,8 +18,6 @@ use simd::SimdElem;
 
 use crate::stats;
 
-use crate::ElemConstraint;
-
 /* Constants for development testing */
 const SIMD_INSERT: bool = false;
 const LOWEST_LAYER_SIZE: usize = 16;
@@ -97,7 +95,7 @@ impl<T: ElemT + Default, S: simd::SimdElem<T>, const MASK: bool> Default
     }
 }
 
-impl<T: ElemConstraint + ElemT + Default + Debug, S: simd::SimdElem<T>, const MASK: bool>
+impl<T: ElemT + Default, S: simd::SimdElem<T>, const MASK: bool>
     EqualThreeWaySimdQuickHeap<T, S, MASK>
 {
     const N: usize = LOWEST_LAYER_SIZE;

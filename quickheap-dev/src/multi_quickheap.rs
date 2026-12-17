@@ -13,7 +13,6 @@ use quickheap::simd;
 
 use simd::SPLIT_PIVOTS_CUR_AND_NEXT;
 
-use crate::ElemConstraint;
 use crate::pivot_strategies::EqualMultiMedianOfM;
 use crate::pivot_strategies::MultiPivotStrategy;
 #[cfg(feature = "layer_stats")]
@@ -68,12 +67,8 @@ impl<T: ElemT + Default, S: simd::SimdElem<T>, const B: usize, const L: usize> D
     }
 }
 
-impl<
-    T: ElemConstraint + ElemT + Default + Debug,
-    S: simd::SimdElem<T>,
-    const B: usize,
-    const L: usize,
-> MultiSimdQuickHeap<T, S, B, L>
+impl<T: ElemT + Default, S: simd::SimdElem<T>, const B: usize, const L: usize>
+    MultiSimdQuickHeap<T, S, B, L>
 {
     const N: usize = LOWEST_LAYER_SIZE;
 

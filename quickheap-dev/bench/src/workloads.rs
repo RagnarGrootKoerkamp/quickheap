@@ -427,6 +427,14 @@ impl Workload for MostlyPushDecreasing {
             .collect::<Vec<_>>();
 
         values.sort_unstable_by_key(|&x| std::cmp::Reverse(x));
+
+        for i in 0..(10 * n as usize) {
+            let new_val = rng.u64(0..stride);
+            if (new_val + values[i]) % 2 == 0 {
+                values[i] = new_val;
+            }
+        }
+
         let mut values_it = values.into_iter();
 
         move || {
