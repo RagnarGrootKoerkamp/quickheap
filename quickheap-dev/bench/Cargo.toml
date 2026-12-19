@@ -14,7 +14,8 @@ memory = []
 # Features for individual experiments
 simd_qh = []
 scalar_qh = []
-eng_qh = ["wl_mostly_push_decreasing"]
+eng_qh = ["wl_heapsort", "wl_random_cs", "wl_monotone_wig", "wl_random_wig", "wl_many_equal", "wl_mostly_push_decreasing"]
+
 equal_buckets = ["wl_many_equal"]
 multiway = ["wl_heapsort"]
 radix = ["wl_heapsort"]
@@ -42,6 +43,8 @@ only_equals = []
 # Features to reduce compile time of experiments
 wl_heapsort = []
 wl_random_cs = []
+wl_monotone_wig = []
+wl_random_wig = []
 wl_many_equal = []
 wl_mostly_push_decreasing = []
 

@@ -53,7 +53,7 @@ DATA_DIR = BASE / "data" / "experiments"
 OUT_DIR = DATA_DIR / "plots"
 KEY_COLS = ["elem_type", "simd_backend", "n", "workload", "heap"]
 INST_KEY_COLS = ["simd_backend", "instance", "workload", "heap"]
-LINESTYLES = {"Avx512": "-", "Avx2": "--", "Neon": ":"}
+LINESTYLES = {"Avx512": "-", "Avx2": "--", "Neon": "-."}
 WORKLOAD_NAMES = {"MonotoneConstantSize": "MCS", "RandomConstantSizeManyEqual": "RME"}
 
 EXTRA_STYLES = ["-.", (0, (5, 1)), (0, (3, 1, 1, 1, 1, 1))]
@@ -185,6 +185,14 @@ def load(cfg):
 
 
 # ------------------------------------------------------------------ scaling mode
+def heaps_to_plot(cfg, heaps):
+    """Heaps minus cfg['exclude_heap']. Only affects plots, not tables."""
+    excluded = set(as_list(cfg.get("exclude_heap", [])))
+    unknown = excluded - set(heaps)
+    if unknown:
+        print(f"[warn] exclude_heap not in data: {sorted(unknown)}", file=sys.stderr)
+    return [h for h in heaps if h not in excluded]
+
 def make_plots(df, cfg):
     hm = cfg.get("heap_mappings", {})
     hc = cfg.get("heap_colors", {})
@@ -194,6 +202,7 @@ def make_plots(df, cfg):
     heaps = list(dict.fromkeys(df["heap"]))
     default_colors = plt.rcParams["axes.prop_cycle"].by_key()["color"]
     colors = {h: hc.get(h, default_colors[i % len(default_colors)]) for i, h in enumerate(heaps)}
+    shown = heaps_to_plot(cfg, heaps)
 
     for metric in cfg["plot_by"]:
         if metric not in df.columns:
@@ -206,7 +215,8 @@ def make_plots(df, cfg):
             continue
         for workload in sorted(df["workload"].unique()):
             base = df[(df["workload"] == workload) & df["elem_type"].isin(types) &
-                      df["simd_backend"].isin(backends) & df[metric].notna()]
+                                  df["simd_backend"].isin(backends) & df[metric].notna() &
+                                  df["heap"].isin(shown)]
             if base.empty:
                 continue
             bes = [b for b in backends if b in set(base["simd_backend"])]
@@ -231,7 +241,7 @@ def make_plots(df, cfg):
                 ax.grid(alpha=0.3)
             axes[0][0].set_ylabel(mm.get(metric, metric))
 
-            handles = [Line2D([], [], color=colors[h], label=hm.get(h, h)) for h in heaps]
+            handles = [Line2D([], [], color=colors[h], label=hm.get(h, h)) for h in shown]
             if len(bes) > 1:
                 handles += [Line2D([], [], color="k", linestyle=lsmap[b], label=b)
                             for b in bes]
@@ -242,7 +252,19 @@ def make_plots(df, cfg):
             fig.tight_layout(rect=(0, 0.07 + 0.045 * nrows_leg, 1, 0.94))
             _save(fig, f"{cfg['name']}_{metric}_{workload}")
 
+def _as_ns(n):
+    """table_n may be a scalar or a list of ns."""
+    return list(n) if isinstance(n, (list, tuple)) else [n]
+
+
+def _pow2(n):
+    """1024 -> '2^{10}' (math mode); n is always a power of two."""
+    return f"2^{{{int(n).bit_length() - 1}}}"
+
+
 def make_table(df, cfg):
+    """Rows are grouped Backend -> n -> Heap. 'table_n' may be a number or a list;
+    with several ns an extra column uses \\multirow (needs \\usepackage{multirow})."""
     hm = cfg.get("heap_mappings", {})
     mm = cfg.get("metric_mappings", {})
     cols = cfg["table_cols"]
@@ -257,10 +279,13 @@ def make_table(df, cfg):
     backends = as_list(tb) if tb else select_backends(df, cfg)
     heaps = list(dict.fromkeys(df["heap"]))
     multi_wl = len(workloads) > 1
+    ns = _as_ns(cfg["table_n"])
+    multi_n = len(ns) > 1
 
-    header = (["Workload"] if multi_wl else []) + ["Backend", "Heap"] + \
+    header = (["Workload"] if multi_wl else []) + ["Backend"] + \
+             (["$n$"] if multi_n else []) + ["Heap"] + \
              [tex(mm.get(c, c)) for c in cols] + (["Speedup"] if show_sp else [])
-    n_lead = 3 if multi_wl else 2
+    n_lead = 2 + multi_wl + multi_n
 
     def fmt(v, bold=False):
         if v is None:
@@ -275,44 +300,59 @@ def make_table(df, cfg):
     for wl in workloads:
         wl_first = True
         for be in backends:
-            sub = df[(df["n"] == cfg["table_n"]) & (df["elem_type"] == cfg["table_type"]) &
-                     (df["workload"] == wl) & (df["simd_backend"] == be)]
-            if sub.empty:
-                print(f"[warn] table: no data for workload={wl}, backend={be}", file=sys.stderr)
-                continue
-            values = {}
-            for h in heaps:
-                row = sub[sub["heap"] == h]
-                vals = []
-                for c in cols:
-                    v = float(row.iloc[0][c]) if len(row) and c in row.columns else np.nan
-                    vals.append(None if np.isnan(v) else v)
-                values[h] = vals
+            be_first = True
+            for n in ns:
+                sub = df[(df["n"] == n) & (df["elem_type"] == cfg["table_type"]) &
+                         (df["workload"] == wl) & (df["simd_backend"] == be)]
+                if sub.empty:
+                    print(f"[warn] table: no data for workload={wl}, backend={be}, n={n}",
+                          file=sys.stderr)
+                    continue
+                values = {}
+                for h in heaps:
+                    row = sub[sub["heap"] == h]
+                    vals = []
+                    for c in cols:
+                        v = float(row.iloc[0][c]) if len(row) and c in row.columns else np.nan
+                        vals.append(None if np.isnan(v) else v)
+                    values[h] = vals
 
-            best = []
-            for j in range(len(cols)):
-                present = [values[h][j] for h in heaps if values[h][j] is not None]
-                best.append(min(present) if present else None)
-            ref = None
-            if sp_j is not None:
-                ref = next((values[h][sp_j] for h in heaps if values[h][sp_j] is not None), None)
+                # best value and speedup reference are determined per n
+                best = []
+                for j in range(len(cols)):
+                    present = [values[h][j] for h in heaps if values[h][j] is not None]
+                    best.append(min(present) if present else None)
+                ref = None
+                if sp_j is not None:
+                    ref = next((values[h][sp_j] for h in heaps if values[h][sp_j] is not None),
+                               None)
 
-            for i, h in enumerate(heaps):
-                cells = [fmt(v, j == sp_j and v is not None and v == best[j])
-                         for j, v in enumerate(values[h])]
-                if show_sp:
-                    v = values[h][sp_j]
-                    cells.append("--" if v is None or ref is None else rf"{ref / v:.2f}$\times$")
-                lead = []
-                if multi_wl:
-                    lead.append(tex(wl_name(cfg, wl)) if wl_first and i == 0 else "")
-                lead.append(tex(be) if i == 0 else "")
-                lead.append(tex(hm.get(h, h)))
-                lines.append(" & ".join(lead + cells) + r" \\")
-            wl_first = False
-            lines.append(r"\hline")
+                if multi_n and not be_first:
+                    # partial rule between n blocks, starting right of Backend
+                    lines.append(rf"\cline{{{n_lead - 1}-{len(header)}}}")
 
-    caption = f"type: {cfg['table_type']}, $n = {cfg['table_n']}$"
+                for i, h in enumerate(heaps):
+                    cells = [fmt(v, j == sp_j and v is not None and v == best[j])
+                             for j, v in enumerate(values[h])]
+                    if show_sp:
+                        v = values[h][sp_j]
+                        cells.append("--" if v is None or ref is None
+                                     else rf"{ref / v:.2f}$\times$")
+                    lead = []
+                    if multi_wl:
+                        lead.append(tex(wl_name(cfg, wl)) if wl_first and i == 0 else "")
+                    lead.append(tex(be) if be_first and i == 0 else "")
+                    if multi_n:
+                        lead.append(rf"\multirow{{{len(heaps)}}}{{*}}{{${_pow2(n)}$}}" if i == 0 else "")
+                    lead.append(tex(hm.get(h, h)))
+                    lines.append(" & ".join(lead + cells) + r" \\")
+                wl_first = be_first = False
+            if not be_first:
+                lines.append(r"\hline")
+
+    caption = f"type: {cfg['table_type']}"
+    if not multi_n:
+        caption += f", $n = {_pow2(ns[0])}$"
     if not multi_wl:
         caption += f", workload: {tex(wl_name(cfg, workloads[0]))}"
     lines += [r"\end{tabular}",
@@ -335,8 +375,13 @@ def make_stats_table(df, cfg):
 
     n = sc.get("n", cfg.get("table_n"))
     typ = sc.get("type", cfg.get("table_type"))
-    if "n" in st.columns and n is not None:
-        st = st[st["n"] == n]
+    ns = [None]                      # [None]: no filtering / grouping by n
+    if n is not None:
+        ns = _as_ns(n)
+    has_n = "n" in st.columns
+    if has_n and n is not None:
+        st = st[st["n"].isin(ns)]
+    multi_n = has_n and len(ns) > 1
     if "elem_type" in st.columns and typ is not None:
         st = st[st["elem_type"] == typ]
     if "workload" not in st.columns:
@@ -348,31 +393,46 @@ def make_stats_table(df, cfg):
     cols = [c for c in cols if c in st.columns]
     hm, mm = cfg.get("heap_mappings", {}), cfg.get("metric_mappings", {})
     multi_wl = len(workloads) > 1
-    n_lead = 2 if multi_wl else 1
+    n_lead = 1 + multi_wl + multi_n
 
-    header = (["Workload"] if multi_wl else []) + ["Heap"] + [tex(mm.get(c, c)) for c in cols]
+    header = (["Workload"] if multi_wl else []) + (["$n$"] if multi_n else []) + \
+             ["Heap"] + [tex(mm.get(c, c)) for c in cols]
     lines = [r"\begin{table}[ht]", r"\centering",
              r"\begin{tabular}{" + "l" * n_lead + "r" * len(cols) + "}", r"\hline",
              " & ".join(header) + r" \\", r"\hline"]
     for wl in workloads:
-        sub = st[st["workload"] == wl]
-        if sub.empty:
+        wl_sub = st[st["workload"] == wl]
+        if wl_sub.empty:
             print(f"[warn] stats table: no data for workload={wl}", file=sys.stderr)
             continue
-        for i, h in enumerate(heaps):
-            row = sub[sub["heap"] == h]
-            cells = ["--" if row.empty or pd.isna(row.iloc[0][c]) else _fmt_val(row.iloc[0][c])
-                     for c in cols]
-            lead = ([tex(wl_name(cfg, wl)) if i == 0 else ""] if multi_wl else []) + \
-                   [tex(hm.get(h, h))]
-            lines.append(" & ".join(lead + cells) + r" \\")
+        wl_first = True
+        for cur_n in (ns if multi_n else [None]):
+            sub = wl_sub[wl_sub["n"] == cur_n] if multi_n else wl_sub
+            if sub.empty:
+                print(f"[warn] stats table: no data for workload={wl}, n={cur_n}",
+                      file=sys.stderr)
+                continue
+            if multi_n and not wl_first:
+                lines.append(rf"\cline{{{n_lead - 1}-{len(header)}}}")
+            for i, h in enumerate(heaps):
+                row = sub[sub["heap"] == h]
+                cells = ["--" if row.empty or pd.isna(row.iloc[0][c])
+                         else _fmt_val(row.iloc[0][c]) for c in cols]
+                lead = []
+                if multi_wl:
+                    lead.append(tex(wl_name(cfg, wl)) if wl_first and i == 0 else "")
+                if multi_n:
+                    lead.append(rf"\multirow{{{len(heaps)}}}{{*}}{{${_pow2(cur_n)}$}}" if i == 0 else "")
+                lead.append(tex(hm.get(h, h)))
+                lines.append(" & ".join(lead + cells) + r" \\")
+            wl_first = False
         lines.append(r"\hline")
 
     parts = []
     if typ is not None:
         parts.append(f"type: {typ}")
-    if n is not None:
-        parts.append(f"$n = {n}$")
+    if n is not None and len(ns) == 1:
+        parts.append(f"$n = {_pow2(ns[0])}$")
     if not multi_wl and workloads:
         parts.append(f"workload: {tex(wl_name(cfg, workloads[0]))}")
     lines += [r"\end{tabular}", rf"\caption{{{', '.join(parts)}}}",
@@ -414,7 +474,7 @@ def make_instance_plots(df, cfg):
     default_colors = plt.rcParams["axes.prop_cycle"].by_key()["color"]
     colors = {h: hc.get(h, default_colors[i % len(default_colors)]) for i, h in enumerate(heaps)}
     # baseline first in every group, then the variants
-    bars = [base] + [h for h in heaps if h != base]
+    bars = heaps_to_plot(cfg, [base] + [h for h in heaps if h != base])
     log_y = cfg.get("log_y", False)       # bars start at 0, so linear is the default
     with_gm = cfg.get("geomean", True)
     ylabel = cfg.get("ylabel", f"Runtime relative to {hm.get(base, base)} (lower = better)")

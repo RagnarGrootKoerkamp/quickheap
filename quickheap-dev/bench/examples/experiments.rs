@@ -571,8 +571,10 @@ pub enum Work {
     MostlyPushDecreasing,
     #[cfg(feature = "wl_random_cs")]
     RandomCS,
-    // MonotoneW,
-    // RandomW,
+    #[cfg(feature = "wl_monotone_wig")]
+    MonotoneW,
+    #[cfg(feature = "wl_random_wig")]
+    RandomW,
 }
 
 // Config Parameters for the ConfigSimdQH
@@ -832,8 +834,14 @@ fn eng_qh() {
         output_name: "eng_qh".to_string(),
         ns: (10..=25).step_by(1).map(|i| (2usize).pow(i)).collect(),
         heaps: heap_config,
-        workloads: vec![Work::MonotoneCS, Work::MostlyPushDecreasing],
-        types: vec![Type::I64],
+        workloads: vec![
+            Work::MonotoneCS,
+            Work::RandomManyEqual,
+            Work::MostlyPushDecreasing,
+            Work::HeapSort,
+            Work::RandomCS,
+        ],
+        types: vec![Type::I32, Type::I64],
         metrics: vec![nano_timer],
     };
 
@@ -2955,8 +2963,10 @@ macro_rules! dispatch_workload {
                 Work::MostlyPushDecreasing => {dispatch_heap!($e, $t, workloads::MostlyPushDecreasing, $simd, $writer);},
                 #[cfg(feature = "wl_many_equal")]
                 Work::RandomManyEqual => {dispatch_heap!($e, $t, workloads::RandomConstantSizeManyEqual, $simd, $writer);},
-                // Work::MonotoneW => {dispatch_heap!($e, $t, workloads::MonotoneWiggle, $simd, $writer);},
-                // Work::RandomW => {dispatch_heap!($e, $t, workloads::RandomWiggle, $simd, $writer);},
+                #[cfg(feature = "wl_monotone_wig")]
+                Work::MonotoneW => {dispatch_heap!($e, $t, workloads::MonotoneWiggle, $simd, $writer);},
+                #[cfg(feature = "wl_random_wig")]
+                Work::RandomW => {dispatch_heap!($e, $t, workloads::RandomWiggle, $simd, $writer);},
             }
         }
     };
