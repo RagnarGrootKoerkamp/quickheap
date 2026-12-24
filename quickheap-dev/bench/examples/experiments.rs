@@ -836,12 +836,11 @@ fn eng_qh() {
         heaps: heap_config,
         workloads: vec![
             Work::MonotoneCS,
-            Work::RandomManyEqual,
-            Work::MostlyPushDecreasing,
             Work::HeapSort,
-            Work::RandomCS,
+            Work::MostlyPushDecreasing,
+            Work::RandomW,
         ],
-        types: vec![Type::I32, Type::I64],
+        types: vec![Type::I32],
         metrics: vec![nano_timer],
     };
 
@@ -988,6 +987,23 @@ fn pivots() {
 fn buckets() {
     let heap_config = vec![
         HeapConfig {
+            family: HeapFamily::ConfigSimdQH,
+            config_simd: ConfigSimdQH {
+                bucket: Buckets::ListBlock,
+                pivot: MedianOf3,
+                multi_pivot: EqualMedianOf2,
+                rebal: Rebalancing::NoRebal,
+                n: 16,
+                sort: true,
+                equal: false,
+                p: 2,
+                multi_thresh: 0,
+            },
+            config_radix: ConfigMulti::empty(),
+            config_multi: ConfigMulti::empty(),
+        },
+        /*
+        HeapConfig {
             family: HeapFamily::SimdQH,
             config_simd: ConfigSimdQH::empty(),
             config_radix: ConfigMulti::empty(),
@@ -1024,23 +1040,7 @@ fn buckets() {
             },
             config_radix: ConfigMulti::empty(),
             config_multi: ConfigMulti::empty(),
-        },
-        HeapConfig {
-            family: HeapFamily::ConfigSimdQH,
-            config_simd: ConfigSimdQH {
-                bucket: Buckets::ListBlock,
-                pivot: MedianOf3,
-                multi_pivot: EqualMedianOf2,
-                rebal: Rebalancing::NoRebal,
-                n: 16,
-                sort: true,
-                equal: false,
-                p: 2,
-                multi_thresh: 0,
-            },
-            config_radix: ConfigMulti::empty(),
-            config_multi: ConfigMulti::empty(),
-        },
+        }, */
     ];
 
     let nano_timer = AnyMeasurement::F64(Box::new(NanoTimer::new()));
@@ -1301,6 +1301,7 @@ fn equal_buckets() {
 fn rebalancing() {
     let mut heap_config = vec![];
 
+    /*
     #[cfg(feature = "stats")]
     {
         heap_config.push(HeapConfig {
@@ -1337,6 +1338,7 @@ fn rebalancing() {
         config_radix: ConfigMulti::empty(),
         config_multi: ConfigMulti::empty(),
     });
+     */
 
     heap_config.push(HeapConfig {
         family: HeapFamily::RebalSimdQHRR,
@@ -1345,6 +1347,7 @@ fn rebalancing() {
         config_multi: ConfigMulti::empty(),
     });
 
+    /*
     heap_config.push(HeapConfig {
         family: HeapFamily::ConfigSimdQH,
         config_simd: ConfigSimdQH {
@@ -1360,7 +1363,7 @@ fn rebalancing() {
         },
         config_radix: ConfigMulti::empty(),
         config_multi: ConfigMulti::empty(),
-    });
+    }); */
 
     let mut metrics;
     #[cfg(not(feature = "stats"))]
@@ -1937,7 +1940,7 @@ fn run_kv_graph<S: SimdElem<u32>, H: KvHeap<u32>, W: KvGraphWorkload>(
 
 #[cfg(feature = "graphs")]
 fn graphs() {
-    println!("Run experiemnt graphs.");
+    println!("Run experiment graphs.");
 
     println!("Read graphs.");
     let graphs = read_graphs_u32();
@@ -1996,7 +1999,7 @@ fn graphs() {
 
 #[cfg(feature = "decrease_key")]
 fn decrease_key() {
-    println!("Run experiemnt decrease_key.");
+    println!("Run experiment decrease_key.");
 
     println!("Read graphs.");
     let graphs = read_graphs_u32();
@@ -2098,7 +2101,7 @@ fn decrease_key() {
 
 #[cfg(feature = "kv_qh")]
 fn kv_qh() {
-    println!("Run experiemnt kv_qh.");
+    println!("Run experiment kv_qh.");
 
     println!("Read graphs.");
     let graphs = read_graphs_u32();
@@ -3016,6 +3019,9 @@ fn main() {
 
     #[cfg(feature = "eng_qh")]
     eng_qh();
+
+    #[cfg(feature = "eng_qh_graphs")]
+    eng_qh_graphs();
 
     #[cfg(feature = "scalar_qh")]
     scalar_qh();

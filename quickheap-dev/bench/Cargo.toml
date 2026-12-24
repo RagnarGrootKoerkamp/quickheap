@@ -15,6 +15,7 @@ memory = []
 simd_qh = []
 scalar_qh = []
 eng_qh = ["wl_heapsort", "wl_random_cs", "wl_monotone_wig", "wl_random_wig", "wl_many_equal", "wl_mostly_push_decreasing"]
+eng_qh_graphs = ["graph_features"]
 
 equal_buckets = ["wl_many_equal"]
 multiway = ["wl_heapsort"]

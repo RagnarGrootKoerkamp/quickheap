@@ -430,7 +430,7 @@ impl Workload for MostlyPushDecreasing {
 
         for i in 0..(10 * n as usize) {
             let new_val = rng.u64(0..stride);
-            if (new_val + values[i]) % 2 == 0 {
+            if (new_val + values[i]) % 10 == 0 {
                 values[i] = new_val;
             }
         }

@@ -35,6 +35,7 @@
       "vec_partition": "xkcd:greenish blue",
       "radix_partition": "xkcd:brown"
     },
+    "exclude_heap": ["radix_partition"],
     "metric_mappings": {"nano_seconds": "ns/op"},
     "plot_by": ["nano_seconds"],
     "plot_types": ["i64"],
@@ -42,7 +43,7 @@
     "table_type": "i64",
     "table_workload": ["OnlyPartition"],
     "table_backend": ["Avx512", "Avx2", "Neon"],
-    "plot_backends": ["Avx512", "Neon"],
+    "plot_backends": ["Avx512", "Avx2", "Neon"],
     "table_cols": ["nano_seconds"],
     "machines": {"avx": "hellman", "neon": ["macbook"]},
     "show_speedup": true,
@@ -81,7 +82,7 @@
         "SimdQuickHeap": "SimdQuickHeap",
         "ConfigurableSimdQuickHeap<Vec,FlatPartitioning,MedianOfM<3>,EqualMultiMedianOfM<2>,NoRebalancing,16,0,0,true,false,2,0>": "SQH",
         "RadixSimdQuickHeap<1,0>": "Dual Radix SQH",
-        "RadixSimdQuickHeap<2,2048>": "Radix SQH <2,2048>"
+        "RadixSimdQuickHeap<2,2048>": "4-way Radix SQH <2048>"
       },
     "heap_colors": {
       "SimdQuickHeap": "xkcd:greenish blue",
@@ -108,12 +109,14 @@
     "heap_mappings": {
       "KvSimdQuickHeap<SimpleDK>": "SimpleDK",
       "KvSimdQuickHeap<DelTokenSort>": "DelTokenSort",
-      "KvSimdQuickHeap<DelTokenHash>": "DelTokenHash"
+      "KvSimdQuickHeap<DelTokenHash>": "DelTokenHash",
+      "DaryHeapOfIndices<8>": "8aryHeapOfIndices"
     },
     "heap_colors": {
       "KvSimdQuickHeap<SimpleDK>": "xkcd:dark turquoise",
       "KvSimdQuickHeap<DelTokenSort>": "xkcd:dark tan",
-      "KvSimdQuickHeap<DelTokenHash>": "xkcd:olive drab"
+      "KvSimdQuickHeap<DelTokenHash>": "xkcd:olive drab",
+      "DaryHeapOfIndices<8>": "xkcd:darkish red"
     },
     "table_instances": ["NY", "USA", "GER", "rhg_22"],
       "table_cols": ["nano_seconds", "bytes_per_elem", "cache_misses_l2"],
@@ -198,8 +201,10 @@
       },
     "heap_colors": {
       "SimdQuickHeap": "xkcd:greenish blue",
-      "SimdQuickHeap<LayerSizeDependentPivot>": "xkcd:orange",
-      "SimdQuickHeap<MedianOfM<7>>": "xkcd:brown orange"
+      "SimdQuickHeap<BranchlessMedianOf3>": "xkcd:baby blue",
+      "SimdQuickHeap<LayerSizeDependentPivot>": "xkcd:mauve",
+      "SimdQuickHeap<MedianOfM<7>>": "xkcd:brown orange",
+      "SimdQuickHeap<BranchlessMedianOf7>": "xkcd:khaki"
     },
     "metric_mappings": {"nano_seconds": "ns/op", "cache_misses_l2": "Cache Misses", "branch_misses": "Branch Misses"},
     "plot_by": ["nano_seconds"],
@@ -279,6 +284,7 @@
     "plot_types": ["i64"],
     "table_n": 33554432,
     "table_type": "i64",
+    "plot_workloads": [["MonotoneConstantSize", "RandomConstantSizeManyEqual"]],
     "table_workload": ["MonotoneConstantSize", "RandomConstantSizeManyEqual"],
     "cache_sizes": [],
     "table_backend": ["Avx512", "Avx2", "Neon"],
@@ -318,7 +324,7 @@
     "name": "rebalancing",
     "heap_mappings":
       {
-        "SimdQuickHeap": "SQH",
+        "SimdQuickHeap": "No Rebalancing",
         "ConfigurableSimdQuickHeap<Vec,FlatPartitioning,MedianOfM<3>,EqualMultiMedianOfM<2>,NoRebalancing,16,0,0,true,false,2,0>": "SQH",
         "RebalSimdQuickHeap<VecPivotForgetting<2,128>>": "PF",
         "RebalSimdQuickHeap<VecRandomizedRebalancing<256>>": "RR",
@@ -328,6 +334,7 @@
       "SimdQuickHeap": "xkcd:greenish blue"
     },
     "exclude_heap": ["ConfigurableSimdQuickHeap<ListBlockBucket<240,256>,BlockedPartitioning<240,256>,MedianOfM<3>,EqualMultiMedianOfM<2>,ExponentialUpperBoundRebalancing,16,240,256,true,false,2,0>"],
+    "plot_workloads": [["MonotoneConstantSize", "MostlyPushDecreasing"]],
     "metric_mappings": {"nano_seconds": "ns/op", "median_layers": "# Layers", "total_partitioned_elems": "# Partitioned Elems"},
     "plot_by": ["nano_seconds"],
     "plot_backends": ["Avx512", "Neon"],
@@ -337,7 +344,7 @@
     "table_type": "i64",
     "table_workload": ["MonotoneConstantSize", "MostlyPushDecreasing"],
     "table_backend": ["Avx512", "Avx2", "Neon"],
-    "table_cols": ["nano_seconds", "cache_misses_l2", "branches", "branch_misses"],
+    "table_cols": ["nano_seconds", "cache_misses_l2", "inst_per_op"],
     "stats_table": {
       "cols": ["median_layers", "total_partitioned_elems"]
     },
@@ -412,9 +419,10 @@
       "SimdQuickHeap": "xkcd:greenish blue"
     },
     "table_instances": ["NY", "USA", "GER", "rhg_22"],
-    "table_cols": ["nano_seconds", "cache_misses_l2", "ipc"],
+    "table_cols": ["nano_seconds", "cache_misses_l2"],
     "table_backend": ["Avx2", "Avx512"],
     "show_speedup": true,
+    "plot_workloads": [["PrimWorkload", "DijkstraWorkload"]],
     "speedup_metric": "nano_seconds",
     "metric_mappings": {
         "nano_seconds": "ns/(push + pop)",
@@ -432,19 +440,70 @@
       {
       },
     "heap_colors": {
-      "SimdQuickHeap": "xkcd:greenish blue"
+      "SimdQuickHeap": "xkcd:greenish blue",
+      "EngineeredSimdQuickHeap": "xkcd:mint"
     },
     "metric_mappings": {"nano_seconds": "ns/op"},
     "plot_by": ["nano_seconds"],
-    "plot_backends": ["Neon"],
+    "plot_backends": ["Avx512", "Neon"],
+    "plot_workloads": [["MonotoneConstantSize", "HeapSort"], ["RandomWiggle", "MostlyPushDecreasing"]],
     "plot_types": ["i64"],
     "table_n": 16777216,
-    "table_type": "i64",
-    "table_workload": ["MonotoneConstantSize", "MostlyPushDecreasing"],
-    "table_backend": ["Neon"],
+    "table_type": ["i32"],
+    "table_backend": ["Avx512", "Avx2", "Neon"],
     "table_cols": ["nano_seconds"],
     "machines": {"avx": "hellman", "neon": ["macbook"]},
     "show_speedup": true,
     "speedup_metric": "nano_seconds"
+  },
+  {
+    "name": "buckets",
+    "heap_mappings":
+      {
+        "SimdQuickHeap": "Vec",
+        "ConfigurableSimdQuickHeap<Vec,FlatPartitioning,MedianOfM<3>,EqualMultiMedianOfM<2>,NoRebalancing,16,0,0,true,false,2,0>": "SQH",
+        "ConfigurableSimdQuickHeap<VecBlockBucket<240,256>,BlockedPartitioning<240,256>,MedianOfM<3>,EqualMultiMedianOfM<2>,NoRebalancing,16,240,256,true,false,2,0>": "VecBlock<256>",
+        "ConfigurableSimdQuickHeap<VecBlockBucket<131056,131072>,BlockedPartitioning<131056,131072>,MedianOfM<3>,EqualMultiMedianOfM<2>,NoRebalancing,16,131056,131072,true,false,2,0>": "VecBlock<1MiB>",
+        "ConfigurableSimdQuickHeap<ListBlockBucket<240,256>,BlockedPartitioning<240,256>,MedianOfM<3>,EqualMultiMedianOfM<2>,NoRebalancing,16,240,256,true,false,2,0>": "ListBlock<256>",
+        "ConfigurableSimdQuickHeap<ListBlockBucket<131056,131072>,BlockedPartitioning<131056,131072>,MedianOfM<3>,EqualMultiMedianOfM<2>,NoRebalancing,16,131056,131072,true,false,2,0>": "ListBlock<1MiB>"
+      },
+    "heap_colors": {
+      "SimdQuickHeap": "xkcd:greenish blue"
+    },
+    "exclude_heap": [
+      "ConfigurableSimdQuickHeap<Vec,FlatPartitioning,MedianOfM<3>,EqualMultiMedianOfM<2>,NoRebalancing,16,0,0,true,false,2,0>",
+      "ConfigurableSimdQuickHeap<VecBlockBucket<131056,131072>,BlockedPartitioning<131056,131072>,MedianOfM<3>,EqualMultiMedianOfM<2>,NoRebalancing,16,131056,131072,true,false,2,0>",
+      "ConfigurableSimdQuickHeap<ListBlockBucket<131056,131072>,BlockedPartitioning<131056,131072>,MedianOfM<3>,EqualMultiMedianOfM<2>,NoRebalancing,16,131056,131072,true,false,2,0>"
+    ],
+    "metric_mappings": {"nano_seconds": "ns/op"},
+    "plot_by": ["nano_seconds"],
+    "plot_backends": ["Avx512", "Neon"],
+    "plot_types": ["i64"],
+    "table_n": 16777216,
+    "table_type": "i64",
+    "table_workload": ["MonotoneConstantSize"],
+    "table_backend": ["Avx512", "Avx2", "Neon"],
+    "table_cols": ["nano_seconds", "cache_misses_l2", "bytes_per_elem", "inst_per_op"],
+    "machines": {"avx": "hellman", "neon": ["macbook"]},
+    "show_speedup": false,
+    "speedup_metric": "nano_seconds"
+  },
+  {
+    "name": "eng_qh_graphs",
+    "baseline": "SimdQuickHeap",
+    "heap_mappings": {
+    },
+    "heap_colors": {
+      "SimdQuickHeap": "xkcd:greenish blue",
+      "EngineeredSimdQuickHeap": "xkcd:mint"
+    },
+    "plot_workloads": [["DijkstraWorkload", "PrimWorkload"]],
+    "table_instances": ["NY", "USA", "GER", "rhg_22"],
+    "table_cols": ["nano_seconds"],
+    "table_backend": ["Avx512"],
+    "instance_order": [],
+    "show_speedup": true,
+    "geomean": false,
+    "plot_backends": ["Avx2", "Avx512"]
   }
 ]

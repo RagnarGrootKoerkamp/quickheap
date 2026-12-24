@@ -19,6 +19,16 @@ Mode is selected per experiment:
 Optional "plot_backends": ["Avx512", "Neon", ...] selects the backends to plot
 (default: all backends found in the data).
 
+Optional "plot_workloads" groups workloads into figures (plots only), e.g.
+  [["MonotoneConstantSize"], ["RandomConstantSize", "ManyEqualElements"]]
+gives one figure for the first workload and one with two subfigures for the
+other two. A plain string is the same as a group of one. Only listed workloads
+are plotted. Default: one figure per workload.
+
+Figure titles: subplots are only titled by what differs between them (workload,
+type, backend). Each plot gets a <stem>_figure.tex with a caption naming
+metric, type(s), workload(s) and backend(s).
+
 Scaling table options:
   table_workload: string, list of strings, or "all"/omitted (= all workloads)
   table_backend:  string or list (default: all backends)
@@ -39,6 +49,8 @@ Instance table options (instance mode):
 import json
 import sys
 from pathlib import Path
+
+from itertools import product
 
 import matplotlib
 matplotlib.use("Agg")
@@ -127,13 +139,50 @@ def _save(fig, stem):
     plt.close(fig)
 
 
+# ------------------------------------------------------------------ figure helpers
+def workload_groups(cfg, default):
+    """cfg['plot_workloads'] as a list of groups; default: one group per workload."""
+    groups = cfg.get("plot_workloads") or list(default)
+    return [as_list(g) for g in as_list(groups)]
+
+
+def available_in_group(group, present):
+    missing = [w for w in group if w not in present]
+    if missing:
+        print(f"[warn] plot_workloads: no data for {missing}", file=sys.stderr)
+    return [w for w in group if w in present]
+
+
+def layout_fig(fig, handles, height):
+    """Legend at the bottom; its space is fixed in inches, independent of fig height."""
+    fig.legend(handles=handles, loc="lower center", ncol=min(len(handles), 4),
+               frameon=False)
+    nrows_leg = -(-len(handles) // 4)
+    fig.tight_layout(rect=(0, (0.24 + 0.16 * nrows_leg) / height, 1, 1))
+
+
+def write_figure_tex(cfg, stem, metric, workloads, backends, types=()):
+    label = cfg.get("metric_mappings", {}).get(metric, metric)
+    parts = []
+    for name, values in (("type", types),
+                         ("workload", [wl_name(cfg, w) for w in workloads]),
+                         ("backend", backends)):
+        if values:
+            plural = "s" if len(values) > 1 else ""
+            parts.append(f"{name}{plural}: {', '.join(tex(v) for v in values)}")
+    lines = [r"\begin{figure}[ht]", r"\centering",
+             rf"\includegraphics[width=\linewidth]{{{stem}.pdf}}",
+             rf"\caption{{{tex(label)}; {'; '.join(parts)}}}",
+             rf"\label{{fig:{stem}}}", r"\end{figure}"]
+    (OUT_DIR / f"{stem}_figure.tex").write_text("\n".join(lines) + "\n")
+
+
 # ------------------------------------------------------------------ loading
 def load(cfg):
     name = cfg["name"]
     mode = get_mode(cfg)
     keys = INST_KEY_COLS if mode == "instance" else KEY_COLS
 
-    frames, tried = [], []
     frames, tried = [], []
     for suffix in ("neon", "avx"):
         for m in _machine_dirs(cfg, suffix):
@@ -203,6 +252,7 @@ def make_plots(df, cfg):
     default_colors = plt.rcParams["axes.prop_cycle"].by_key()["color"]
     colors = {h: hc.get(h, default_colors[i % len(default_colors)]) for i, h in enumerate(heaps)}
     shown = heaps_to_plot(cfg, heaps)
+    groups = workload_groups(cfg, sorted(df["workload"].unique()))
 
     for metric in cfg["plot_by"]:
         if metric not in df.columns:
@@ -213,19 +263,26 @@ def make_plots(df, cfg):
         if not backends:
             print(f"[warn] no backend has data for '{metric}'", file=sys.stderr)
             continue
-        for workload in sorted(df["workload"].unique()):
-            base = df[(df["workload"] == workload) & df["elem_type"].isin(types) &
-                                  df["simd_backend"].isin(backends) & df[metric].notna() &
-                                  df["heap"].isin(shown)]
-            if base.empty:
+        for group in groups:
+            base = df[df["workload"].isin(group) & df["elem_type"].isin(types) &
+                      df["simd_backend"].isin(backends) & df[metric].notna() &
+                      df["heap"].isin(shown)]
+            workloads = available_in_group(group, set(base["workload"]))
+            if not workloads:
                 continue
             bes = [b for b in backends if b in set(base["simd_backend"])]
             lsmap = linestyles(bes)
-            fig, axes = plt.subplots(1, len(types), figsize=(FIG_W, FIG_H),
-                                     sharey=True, squeeze=False)
-            ymax = base[metric].max()
-            for ax, t in zip(axes[0], types):
-                sub = base[base["elem_type"] == t]
+
+            # one type: workloads side by side; otherwise rows = workloads, cols = types
+            panels = [(w, t) for w in workloads for t in types]
+            ncols = len(types) if len(types) > 1 else len(workloads)
+            nrows = len(panels) // ncols
+            height = FIG_H * nrows
+            shared = len(workloads) == 1
+            fig, axes = plt.subplots(nrows, ncols, figsize=(FIG_W, height),
+                                     sharey=shared, squeeze=False)
+            for ax, (workload, t) in zip(axes.flat, panels):
+                sub = base[(base["workload"] == workload) & (base["elem_type"] == t)]
                 for (heap, be), g in sub.groupby(["heap", "simd_backend"]):
                     g = g.sort_values("n")
                     ax.plot(g["n"], g[metric], color=colors[heap],
@@ -235,22 +292,25 @@ def make_plots(df, cfg):
                 ax.set_xscale("log", base=2)
                 if len(sub):
                     ax.set_xlim(sub["n"].min() / 1.1, sub["n"].max() * 1.1)
-                ax.set_ylim(0, ymax * 1.05)
-                ax.set_title(t)
+                if len(sub):
+                    top = base[metric].max() if shared else sub[metric].max()
+                    ax.set_ylim(0, top * 1.05)
+                title = ([workload] if len(workloads) > 1 else []) + \
+                        ([t] if len(types) > 1 else [])
+                ax.set_title(", ".join(title))
                 ax.set_xlabel("n")
                 ax.grid(alpha=0.3)
-            axes[0][0].set_ylabel(mm.get(metric, metric))
+            for row in axes:
+                row[0].set_ylabel(mm.get(metric, metric))
 
             handles = [Line2D([], [], color=colors[h], label=hm.get(h, h)) for h in shown]
             if len(bes) > 1:
                 handles += [Line2D([], [], color="k", linestyle=lsmap[b], label=b)
                             for b in bes]
-            fig.suptitle(workload)
-            fig.legend(handles=handles, loc="lower center", ncol=min(len(handles), 4),
-                       frameon=False)
-            nrows_leg = -(-len(handles) // 4)
-            fig.tight_layout(rect=(0, 0.07 + 0.045 * nrows_leg, 1, 0.94))
-            _save(fig, f"{cfg['name']}_{metric}_{workload}")
+            layout_fig(fig, handles, height)
+            stem = f"{cfg['name']}_{metric}_{'_'.join(workloads)}"
+            _save(fig, stem)
+            write_figure_tex(cfg, stem, metric, workloads, bes, types)
 
 def _as_ns(n):
     """table_n may be a scalar or a list of ns."""
@@ -281,11 +341,13 @@ def make_table(df, cfg):
     multi_wl = len(workloads) > 1
     ns = _as_ns(cfg["table_n"])
     multi_n = len(ns) > 1
+    types = as_list(cfg["table_type"])
+    multi_type = len(types) > 1
 
-    header = (["Workload"] if multi_wl else []) + ["Backend"] + \
-             (["$n$"] if multi_n else []) + ["Heap"] + \
+    header = (["Workload"] if multi_wl else []) + (["Type"] if multi_type else []) + \
+             ["Backend"] + (["$n$"] if multi_n else []) + ["Heap"] + \
              [tex(mm.get(c, c)) for c in cols] + (["Speedup"] if show_sp else [])
-    n_lead = 2 + multi_wl + multi_n
+    n_lead = 2 + multi_wl + multi_type + multi_n
 
     def fmt(v, bold=False):
         if v is None:
@@ -297,16 +359,18 @@ def make_table(df, cfg):
              r"\begin{tabular}{" + "l" * n_lead + "r" * (len(header) - n_lead) + "}", r"\hline",
              " & ".join(header) + r" \\", r"\hline"]
 
-    for wl in workloads:
-        wl_first = True
+    for wl, typ in product(workloads, types):
+        if typ == types[0]:
+            wl_first = True
+        type_first = True
         for be in backends:
             be_first = True
             for n in ns:
-                sub = df[(df["n"] == n) & (df["elem_type"] == cfg["table_type"]) &
+                sub = df[(df["n"] == n) & (df["elem_type"] == typ) &
                          (df["workload"] == wl) & (df["simd_backend"] == be)]
                 if sub.empty:
-                    print(f"[warn] table: no data for workload={wl}, backend={be}, n={n}",
-                          file=sys.stderr)
+                    print(f"[warn] table: no data for workload={wl}, type={typ}, "
+                          f"backend={be}, n={n}", file=sys.stderr)
                     continue
                 values = {}
                 for h in heaps:
@@ -341,16 +405,18 @@ def make_table(df, cfg):
                     lead = []
                     if multi_wl:
                         lead.append(tex(wl_name(cfg, wl)) if wl_first and i == 0 else "")
+                    if multi_type:
+                        lead.append(tex(typ) if type_first and i == 0 else "")
                     lead.append(tex(be) if be_first and i == 0 else "")
                     if multi_n:
                         lead.append(rf"\multirow{{{len(heaps)}}}{{*}}{{${_pow2(n)}$}}" if i == 0 else "")
                     lead.append(tex(hm.get(h, h)))
                     lines.append(" & ".join(lead + cells) + r" \\")
-                wl_first = be_first = False
+                wl_first = be_first = type_first = False
             if not be_first:
                 lines.append(r"\hline")
 
-    caption = f"type: {cfg['table_type']}"
+    caption = f"type{'s' if multi_type else ''}: {', '.join(tex(t) for t in types)}"
     if not multi_n:
         caption += f", $n = {_pow2(ns[0])}$"
     if not multi_wl:
@@ -382,8 +448,11 @@ def make_stats_table(df, cfg):
     if has_n and n is not None:
         st = st[st["n"].isin(ns)]
     multi_n = has_n and len(ns) > 1
-    if "elem_type" in st.columns and typ is not None:
-        st = st[st["elem_type"] == typ]
+    has_type = "elem_type" in st.columns
+    types = as_list(typ) if has_type and typ is not None else [None]
+    if types != [None]:
+        st = st[st["elem_type"].isin(types)]
+    multi_type = len(types) > 1
     if "workload" not in st.columns:
         st = st.assign(workload=cfg.get("default_workload", cfg["name"]))
 
@@ -393,26 +462,30 @@ def make_stats_table(df, cfg):
     cols = [c for c in cols if c in st.columns]
     hm, mm = cfg.get("heap_mappings", {}), cfg.get("metric_mappings", {})
     multi_wl = len(workloads) > 1
-    n_lead = 1 + multi_wl + multi_n
+    n_lead = 1 + multi_wl + multi_type + multi_n
 
-    header = (["Workload"] if multi_wl else []) + (["$n$"] if multi_n else []) + \
-             ["Heap"] + [tex(mm.get(c, c)) for c in cols]
+    header = (["Workload"] if multi_wl else []) + (["Type"] if multi_type else []) + \
+             (["$n$"] if multi_n else []) + ["Heap"] + [tex(mm.get(c, c)) for c in cols]
     lines = [r"\begin{table}[ht]", r"\centering",
              r"\begin{tabular}{" + "l" * n_lead + "r" * len(cols) + "}", r"\hline",
              " & ".join(header) + r" \\", r"\hline"]
-    for wl in workloads:
+    for wl, t in product(workloads, types):
+        if t == types[0]:
+            wl_first = True
+        type_first = True
         wl_sub = st[st["workload"] == wl]
+        if t is not None:
+            wl_sub = wl_sub[wl_sub["elem_type"] == t]
         if wl_sub.empty:
-            print(f"[warn] stats table: no data for workload={wl}", file=sys.stderr)
+            print(f"[warn] stats table: no data for workload={wl}, type={t}", file=sys.stderr)
             continue
-        wl_first = True
         for cur_n in (ns if multi_n else [None]):
             sub = wl_sub[wl_sub["n"] == cur_n] if multi_n else wl_sub
             if sub.empty:
-                print(f"[warn] stats table: no data for workload={wl}, n={cur_n}",
+                print(f"[warn] stats table: no data for workload={wl}, type={t}, n={cur_n}",
                       file=sys.stderr)
                 continue
-            if multi_n and not wl_first:
+            if multi_n and not type_first:
                 lines.append(rf"\cline{{{n_lead - 1}-{len(header)}}}")
             for i, h in enumerate(heaps):
                 row = sub[sub["heap"] == h]
@@ -421,16 +494,18 @@ def make_stats_table(df, cfg):
                 lead = []
                 if multi_wl:
                     lead.append(tex(wl_name(cfg, wl)) if wl_first and i == 0 else "")
+                if multi_type:
+                    lead.append(tex(t) if type_first and i == 0 else "")
                 if multi_n:
                     lead.append(rf"\multirow{{{len(heaps)}}}{{*}}{{${_pow2(cur_n)}$}}" if i == 0 else "")
                 lead.append(tex(hm.get(h, h)))
                 lines.append(" & ".join(lead + cells) + r" \\")
-            wl_first = False
+            wl_first = type_first = False
         lines.append(r"\hline")
 
     parts = []
-    if typ is not None:
-        parts.append(f"type: {typ}")
+    if types != [None]:
+        parts.append(f"type{'s' if multi_type else ''}: {', '.join(tex(t) for t in types)}")
     if n is not None and len(ns) == 1:
         parts.append(f"$n = {_pow2(ns[0])}$")
     if not multi_wl and workloads:
@@ -462,12 +537,28 @@ def _inst_setup(df, cfg):
     workloads = cfg.get("workloads") or sorted(df["workload"].unique())
     return metric, base, instances, heaps, backends, workloads
 
+MIN_BASELINE_POS = 0.25  # baseline (1.0) is at least this far up the axes
+Y_PAD = 0.16            # headroom/footroom as a fraction of the data range
+
+def _instance_ylim(vals, log_y):
+    """y limits that follow the data, keeping the baseline high enough."""
+    f = np.log if log_y else float
+    inv = np.exp if log_y else float
+    lo, hi, one = f(min(*vals, 1.0)), f(max(*vals, 1.0)), f(1.0)
+    span = max(hi - lo, 0.1)
+    top = hi + Y_PAD * span
+    bottom = lo - Y_PAD * span
+    if not log_y:
+        bottom = max(bottom, 0.0)
+    # (one - bottom) / (top - bottom) >= MIN_BASELINE_POS
+    bottom = min(bottom, (one - MIN_BASELINE_POS * top) / (1 - MIN_BASELINE_POS))
+    return inv(bottom), inv(top)
 
 def make_instance_plots(df, cfg):
     hm = cfg.get("heap_mappings", {})
     hc = cfg.get("heap_colors", {})
     im = cfg.get("instance_mappings", {})
-    metric, base, instances, heaps, backends, workloads = _inst_setup(df, cfg)
+    metric, base, instances, heaps, backends, all_workloads = _inst_setup(df, cfg)
     if not backends:
         print(f"[warn] no backend has data for '{metric}'", file=sys.stderr)
         return
@@ -477,14 +568,26 @@ def make_instance_plots(df, cfg):
     bars = heaps_to_plot(cfg, [base] + [h for h in heaps if h != base])
     log_y = cfg.get("log_y", False)       # bars start at 0, so linear is the default
     with_gm = cfg.get("geomean", True)
-    ylabel = cfg.get("ylabel", f"Runtime relative to {hm.get(base, base)} (lower = better)")
+    ylabel = cfg.get("ylabel", f"Runtime relative to {hm.get(base, base)}")
     single_backend = len(backends) == 1
 
-    for workload in workloads:
-        fig, axes = plt.subplots(1, len(backends), figsize=(FIG_W, FIG_H + 0.4),
-                                 sharey=True, squeeze=False)
-        all_vals = []
-        for ax, be in zip(axes[0], backends):
+    for group in workload_groups(cfg, all_workloads):
+        workloads = available_in_group(group, set(df["workload"]))
+        if not workloads:
+            continue
+        # one backend: workloads side by side; otherwise rows = workloads, cols = backends
+        panels = [(w, b) for w in workloads for b in backends]
+        ncols = len(workloads) if single_backend else len(backends)
+        nrows = len(panels) // ncols
+        height = (FIG_H + 0.4) * nrows
+        shared = len(workloads) == 1
+        fig, axes = plt.subplots(nrows, ncols, figsize=(FIG_W, height),
+                                 sharey=shared, squeeze=False)
+        vals_by_ax = {}
+        for ax, (workload, be) in zip(axes.flat, panels):
+            title = ([workload] if len(workloads) > 1 else []) + \
+                    ([] if single_backend else [be])
+            ax.set_title(", ".join(title))
             piv = _pivot(df, workload, be, metric, instances)
             if base not in piv.columns:
                 print(f"[warn] baseline '{base}' missing for {workload}/{be}", file=sys.stderr)
@@ -503,7 +606,7 @@ def make_instance_plots(df, cfg):
                 v = rel[:, j]
                 ok = np.isfinite(v) & (v > 0)
                 ax.bar(x[ok] + off, v[ok], width=w, color=colors[h])
-                all_vals.extend(v[ok])
+                vals_by_ax.setdefault(ax, []).extend(v[ok])
             ax.axhline(1.0, color="k", linestyle="--", linewidth=0.8, zorder=3)
             if with_gm:
                 ax.axvline(len(labels) - 1.5, color="gray", linewidth=0.6)
@@ -511,28 +614,28 @@ def make_instance_plots(df, cfg):
                 ax.set_yscale("log")
             ax.set_xticks(x)
             ax.set_xticklabels(labels, rotation=45, ha="right")
-            if not single_backend:
-                ax.set_title(be)
             ax.grid(axis="y", alpha=0.3)
             ax.set_axisbelow(True)
 
-        if all_vals:
-            lo, hi = min(all_vals), max(all_vals)
-            if log_y:
-                axes[0][0].set_ylim(min(lo, 1.0) / 1.3, max(hi, 1.0) * 1.1)
-            else:
-                axes[0][0].set_ylim(0, max(hi, 1.0) * 1.08)
+        all_vals = [v for vals in vals_by_ax.values() for v in vals]
+        for ax, vals in vals_by_ax.items():
+            ref = all_vals if shared else vals
+            if not ref:
+                continue
+            bottom, top = _instance_ylim(ref, log_y)
+            ax.set_ylim(bottom, top)
+            if bottom < 0:  # only linear: no ticks for negative runtimes
+                ax.set_yticks([t for t in ax.get_yticks() if 0 <= t <= top])
 
-        axes[0][0].set_ylabel(ylabel)
+        for row in axes:
+            row[0].set_ylabel(ylabel)
         handles = [Patch(facecolor=colors[h],
                          label=hm.get(h, h) + (" (baseline)" if h == base else ""))
                    for h in bars]
-        fig.suptitle(workload)
-        fig.legend(handles=handles, loc="lower center", ncol=min(len(handles), 4),
-                   frameon=False)
-        nrows_leg = -(-len(handles) // 4)
-        fig.tight_layout(rect=(0, 0.06 + 0.045 * nrows_leg, 1, 0.94))
-        _save(fig, f"{cfg['name']}_{metric}_{workload}")
+        layout_fig(fig, handles, height)
+        stem = f"{cfg['name']}_{metric}_{'_'.join(workloads)}"
+        _save(fig, stem)
+        write_figure_tex(cfg, stem, metric, workloads, backends)
 
 
 def _fmt_val(v):

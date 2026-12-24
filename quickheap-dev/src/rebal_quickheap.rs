@@ -120,8 +120,8 @@ impl<T: ElemT + Default, S: simd::SimdElem<T>, R: VecRebalancingStrategy<T>>
         if self.push_it < R::MAX_REBAL_ITERATIONS {
             self.push_it += 1;
         } else {
-            self.push_it = 0;
             R::on_push(self.size, target_layer, &mut self.pivots, &mut self.buckets);
+            self.push_it = 0;
         }
     }
 
@@ -255,25 +255,29 @@ impl<T: ElemT + Sub<Output = T>, const IT: usize> VecRebalancingStrategy<T>
     fn on_pop(_: usize, _: &mut Vec<T>, _: &mut Vec<Vec<T>>) {}
 
     #[inline(always)]
-    fn on_push(total_size: usize, _: usize, pivots: &mut Vec<T>, buckets: &mut Vec<Vec<T>>) {
+    fn on_push(
+        total_size: usize,
+        target_layer: usize,
+        pivots: &mut Vec<T>,
+        buckets: &mut Vec<Vec<T>>,
+    ) {
         let mut size: usize = total_size;
-
-        for i in 0..pivots.len() {
-            if one_in(size / 8) {
+        for i in 0..target_layer {
+            if one_in(size / 32) {
                 let last = pivots.len();
                 let (head, tail) = buckets.split_at_mut(i + 1);
                 for b in &mut tail[..last - i] {
                     head[i].extend(b.drain(..));
                 }
                 pivots.truncate(i);
+
+                if buckets[pivots.len()].len() <= LOWEST_LAYER_SIZE {
+                    buckets[pivots.len()].sort_unstable_by(|a, b| b.cmp(a));
+                }
                 break;
             }
 
             size -= buckets[i].len();
-        }
-
-        if buckets[pivots.len()].len() <= LOWEST_LAYER_SIZE {
-            buckets[pivots.len()].sort_unstable_by(|a, b| b.cmp(a));
         }
     }
 }

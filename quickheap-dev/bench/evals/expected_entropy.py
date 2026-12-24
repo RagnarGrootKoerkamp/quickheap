@@ -34,23 +34,33 @@ def expected_entropy(N, M):
     return result
 
 
+print("median_of,n,expected_entropy")
+print(f"{2 ** 4},1,{expected_entropy(2 ** 4, 1)}")
+print(f"{2 ** 10},1,{expected_entropy(2 ** 10, 1)}")
+print(f"{2 ** 15},1,{expected_entropy(2 ** 15, 1)}")
+print(f"{2 ** 20},1,{expected_entropy(2 ** 20, 1)}")
 
-print("Expected Entropy 2^10, M = 3", expected_entropy(2 ** 10, 3))
-print("Expected Entropy 2^15, M = 3", expected_entropy(2 ** 15, 3))
-print("Expected Entropy 2^20, M = 3", expected_entropy(2 ** 20, 3))
+print(f"{2 ** 4},3,{expected_entropy(2 ** 4, 3)}")
+print(f"{2 ** 10},3,{expected_entropy(2 ** 10, 3)}")
+print(f"{2 ** 15},3,{expected_entropy(2 ** 15, 3)}")
+print(f"{2 ** 20},3,{expected_entropy(2 ** 20, 3)}")
 
-print("Expected Entropy 2^10, M = 5", expected_entropy(2 ** 10, 5))
-print("Expected Entropy 2^15, M = 5", expected_entropy(2 ** 15, 5))
-print("Expected Entropy 2^20, M = 5", expected_entropy(2 ** 20, 5))
+print(f"{2 ** 4},5,{expected_entropy(2 ** 4, 5)}")
+print(f"{2 ** 10},5,{expected_entropy(2 ** 10, 5)}")
+print(f"{2 ** 15},5,{expected_entropy(2 ** 15, 5)}")
+print(f"{2 ** 20},5,{expected_entropy(2 ** 20, 5)}")
 
-print("Expected Entropy 2^10, M = 7", expected_entropy(2 ** 10, 7))
-print("Expected Entropy 2^15, M = 7", expected_entropy(2 ** 15, 7))
-print("Expected Entropy 2^20, M = 7", expected_entropy(2 ** 20, 7))
+print(f"{2 ** 4},7,{expected_entropy(2 ** 4, 7)}")
+print(f"{2 ** 10},7,{expected_entropy(2 ** 10, 7)}")
+print(f"{2 ** 15},7,{expected_entropy(2 ** 15, 7)}")
+print(f"{2 ** 20},7,{expected_entropy(2 ** 20, 7)}")
 
-print("Expected Entropy 2^10, M = 9", expected_entropy(2 ** 10, 9))
-print("Expected Entropy 2^15, M = 9", expected_entropy(2 ** 15, 9))
-print("Expected Entropy 2^20, M = 9", expected_entropy(2 ** 20, 9))
+print(f"{2 ** 4},9,{expected_entropy(2 ** 4, 9)}")
+print(f"{2 ** 10},9,{expected_entropy(2 ** 10, 9)}")
+print(f"{2 ** 15},9,{expected_entropy(2 ** 15, 9)}")
+print(f"{2 ** 20},9,{expected_entropy(2 ** 20, 9)}")
 
-print("Expected Entropy 2^10, M = 15", expected_entropy(2 ** 10, 15))
-print("Expected Entropy 2^15, M = 15", expected_entropy(2 ** 15, 15))
-print("Expected Entropy 2^20, M = 15", expected_entropy(2 ** 20, 15))
+print(f"{2 ** 4},15,{expected_entropy(2 ** 4, 15)}")
+print(f"{2 ** 10},15,{expected_entropy(2 ** 10, 15)}")
+print(f"{2 ** 15},15,{expected_entropy(2 ** 15, 15)}")
+print(f"{2 ** 20},15,{expected_entropy(2 ** 20, 15)}")
