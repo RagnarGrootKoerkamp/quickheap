@@ -21,6 +21,20 @@ impl<T: Copy + Ord, const M: usize> VecPivotStrategy<T> for MedianOfM<M> {
     }
 }
 
+/// Median of 3 samples below 1024 keys, of 7 below 16384, and of 15 above.
+pub struct SizedMedian;
+
+impl<T: Copy + Ord> VecPivotStrategy<T> for SizedMedian {
+    #[inline(always)]
+    fn pick(layer: &[T]) -> (T, usize) {
+        match layer.len() {
+            ..1024 => MedianOfM::<3>::pick(layer),
+            1024..16384 => MedianOfM::<7>::pick(layer),
+            _ => MedianOfM::<15>::pick(layer),
+        }
+    }
+}
+
 pub struct LayerSizeDependentPivot;
 
 impl LayerSizeDependentPivot {

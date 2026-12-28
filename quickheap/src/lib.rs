@@ -97,7 +97,9 @@ pub type Simd = simd::Neon;
 
 use crate::decrease_key::DecreaseKeyStrategy;
 use crate::decrease_key::NoDecreaseKey;
-use crate::{partitioning::VecPartitioning, pivots::MedianOfM, pivots::VecPivotStrategy};
+use crate::{
+    partitioning::VecPartitioning, pivots::MedianOfM, pivots::SizedMedian, pivots::VecPivotStrategy,
+};
 
 /// The key-only SimdQuickHeap implementation
 ///
@@ -106,7 +108,7 @@ use crate::{partitioning::VecPartitioning, pivots::MedianOfM, pivots::VecPivotSt
 pub struct SimdQuickHeap<
     T: ElemT,
     S: simd::SimdElem<T> = Simd,
-    P: VecPivotStrategy<T> = MedianOfM<3>,
+    P: VecPivotStrategy<T> = SizedMedian,
 > {
     /// A decreasing array of the pivots for all layers.
     /// buckets[i] >= pivots[i] >= buckets[i+1]
