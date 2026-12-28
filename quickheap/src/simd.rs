@@ -248,9 +248,14 @@ pub fn push_position<T: Copy + Ord, S: SimdElem<T>>(pivots: &[T], t: T) -> usize
         let mut i = 0;
         while i < pivots.len() {
             // The caller must provide initialized padding for this full SIMD load.
-            unsafe {
+            let c = unsafe {
                 let vals = (pivots.as_ptr().add(i) as *const S::Simd).read_unaligned();
-                target_layer += S::simd_lt_bitmask(t_simd, vals).trailing_ones() as usize;
+                S::simd_lt_bitmask(t_simd, vals).trailing_ones() as usize
+            };
+            target_layer += c;
+            // The pivots decrease, so once one is <= t, so are all later ones.
+            if c < S::L {
+                break;
             }
 
             i += S::L;
