@@ -146,7 +146,7 @@ impl<T: ElemT + Default, S: simd::SimdElem<T>, P: VecPivotStrategy<T>> Default
 }
 
 impl<T: ElemT + Default, S: simd::SimdElem<T>, P: VecPivotStrategy<T>> SimdQuickHeap<T, S, P> {
-    const N: usize = 16;
+    const N: usize = 32;
 
     /// Return the total capacity over all buckets.
     pub fn capacity(&self) -> usize {
@@ -208,7 +208,7 @@ impl<T: ElemT + Default, S: simd::SimdElem<T>, P: VecPivotStrategy<T>> SimdQuick
             // Sort final layer decreasing.
             if !SIMD_MIN_UNSORTED {
                 let layer = &mut self.buckets[self.pivots.len()];
-                network::sort_final_descending(layer);
+                Self::sort_final(layer);
             }
         }
 
@@ -233,13 +233,22 @@ impl<T: ElemT + Default, S: simd::SimdElem<T>, P: VecPivotStrategy<T>> SimdQuick
             // Sort the new final layer decreasing if it's already small.
             if !SIMD_MIN_UNSORTED && self.buckets[self.pivots.len()].len() <= Self::N {
                 let layer = &mut self.buckets[self.pivots.len()];
-                network::sort_final_descending(layer);
+                Self::sort_final(layer);
             }
         }
 
         self.size -= 1;
 
         Some(min)
+    }
+
+    #[inline(always)]
+    fn sort_final(layer: &mut [T]) {
+        if layer.len() <= 16 {
+            network::sort_final_descending(layer);
+        } else {
+            layer.sort_unstable_by_key(|&x| std::cmp::Reverse(x));
+        }
     }
 
     #[inline(never)]
