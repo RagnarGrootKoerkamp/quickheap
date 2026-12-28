@@ -52,6 +52,7 @@ use std::marker::PhantomData;
 pub mod c;
 #[doc(hidden)]
 pub mod decrease_key;
+mod network;
 #[doc(hidden)]
 pub mod partitioning;
 #[doc(hidden)]
@@ -205,7 +206,7 @@ impl<T: ElemT + Default, S: simd::SimdElem<T>, P: VecPivotStrategy<T>> SimdQuick
             // Sort final layer decreasing.
             if !SIMD_MIN_UNSORTED {
                 let layer = &mut self.buckets[self.pivots.len()];
-                layer.sort_unstable_by_key(|&x| std::cmp::Reverse(x));
+                network::sort_final_descending(layer);
             }
         }
 
@@ -230,7 +231,7 @@ impl<T: ElemT + Default, S: simd::SimdElem<T>, P: VecPivotStrategy<T>> SimdQuick
             // Sort the new final layer decreasing if it's already small.
             if !SIMD_MIN_UNSORTED && self.buckets[self.pivots.len()].len() <= Self::N {
                 let layer = &mut self.buckets[self.pivots.len()];
-                layer.sort_unstable_by_key(|&x| std::cmp::Reverse(x));
+                network::sort_final_descending(layer);
             }
         }
 
